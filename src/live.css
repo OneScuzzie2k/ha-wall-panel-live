@@ -47,3 +47,24 @@
 @media(orientation:portrait){.camera-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:500px){.camera-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .heating-mount{width:100%;max-width:480px;margin:auto}
+
+.idle-clock{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,4vh,34px);width:100%;height:var(--panel-height,100dvh);border:0;border-radius:22px;background:radial-gradient(ellipse at 50% 45%,#23302b 0%,#151e1a 58%,#111815 100%);color:#ebe9da;touch-action:manipulation;outline-offset:-6px}
+.idle-clock svg{width:min(60vw,62vh,470px);height:auto;aspect-ratio:1;overflow:visible}
+.idle-clock .hour-mark{stroke:#c3c6aa;stroke-width:1.5}
+.idle-clock .minute-mark{stroke:#637469;stroke-width:.75}
+.clock-numbers{fill:#e2e0cd;text-anchor:middle;dominant-baseline:middle;font-size:10px;font-weight:400}
+.idle-clock [data-clock-hand]{stroke:currentColor;stroke-linecap:round}
+.idle-clock .clock-hour{stroke-width:4.5}
+.idle-clock .clock-minute{stroke-width:2.6}
+.idle-clock .clock-second{stroke:#d5a46e;stroke-width:1}
+.idle-clock .clock-pin{fill:#d5a46e}
+.idle-clock time{font-size:clamp(15px,2.5vw,22px);color:#b1baaa}
+
+.garden-theme .garden-grid>.garden-music{grid-column:span 1}
+.garden-grid .garden-light>.control-art{width:clamp(56px,10vh,90px);height:clamp(56px,10vh,90px)}
+.garden-grid .garden-light .light-name{font-size:clamp(13px,1.6vw,17px)}
+.garden-grid .garden-music strong{max-width:100%;overflow-wrap:anywhere}
+.hall-controls{grid-column:1/-1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;min-height:0}
+.hall-controls .tile{min-width:0}
+@media(max-width:850px){.hall-controls{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:580px){.hall-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}

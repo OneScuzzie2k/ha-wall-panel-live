@@ -50,18 +50,22 @@ const approvedDesign={
     const items=this.items(room),lights=this.lightingGroup(room),audio=items.find(i=>i.role==='audio' || i.id===room.audio),video=items.find(i=>i.role==='video' || i.id===room.video);
     if(room.layout==='garage')return `<div class="grid garage-grid">${this.actionCard('morning-radio','music','Morning Radio','BBC Radio 1Xtra · Garage · 35%','featured morning',this.state(room.audio)?.state==='playing')}${room.featured_switch&&items.find(i=>i.id===room.featured_switch)?this.card(items.find(i=>i.id===room.featured_switch),'featured dartboard-tile'):this.actionCard('room-off','power',`${room.name} Off`,'AV, aircon & all lights','featured off-action')}${this.card(lights)}${items.filter(i=>i.type==='climate').slice(0,1).map(i=>this.card(i)).join('')}${items.filter(i=>i.type==='cover').slice(0,1).map(i=>this.card(i)).join('')}${video?this.card(video):''}</div>`;
     if(room.layout==='garden'){
-      const s=audio&&this.itemState(audio),a=s?.attributes || {},title=playbackVisible(s)?(a.media_title || a.source || 'Music playing'):'A soundtrack for outside';
-      const music=audio?`<button class="tile garden-music ${playbackVisible(s)?'active':''}" data-item="${html(audio.id)}">${this.mediaArt(s)}<span class="tile-top"><span class="music-tag">${icon('music')} GARDEN RADIO</span><span class="live-tag">${s?.state==='playing'?'● Playing':'Your favourites'}</span></span><span class="station-hero" style="--station-colour:#d2e9a4">${/1xtra/i.test(title)?'1X':'♪'}</span><span><strong>${html(title)}</strong><small>${s?.state==='playing'?`${Math.round((a.volume_level || 0)*100)}% volume · Tap to change station`:'Choose from your favourites'}</small></span></button>`:'';
-      return `<div class="grid">${music}${this.actionCard('room-off','power',`${room.name} Off`,'Music, lights & fountain','off-action')}${this.card(lights,'action-garden-lights')}${items.filter(i=>i.type==='switch' || i.type==='cover').map(i=>this.card(i)).join('')}${audio?this.actionCard('favourites','star','Station Favourites','Pick your next station','station-tile'):''}</div>`;
+      const s=audio&&this.itemState(audio),a=s?.attributes || {},playing=playbackVisible(s);
+      const music=audio?`<button class="tile garden-music ${playing?'active':''}" data-item="${html(audio.id)}">${this.mediaArt(s)}<span class="tile-top"><span class="glyph">${icon('music')}</span></span><span class="card-copy"><strong>${html(playing?(a.media_title || a.source || 'Music playing'):'Garden Radio')}</strong>${playing&&Number.isFinite(a.volume_level)?`<small>${Math.round(a.volume_level*100)}% volume</small>`:''}</span></button>`:'';
+      const lightTiles=items.filter(item=>item.type==='light').map(item=>this.card(item,'garden-light')).join('');
+      return `<div class="grid garden-grid">${lightTiles}${music}${this.actionCard('room-off','power',`${room.name} Off`,'Music, lights & fountain','off-action')}${items.filter(i=>i.type==='switch' || i.type==='cover').map(i=>this.card(i)).join('')}${audio?this.actionCard('favourites','star','Station Favourites','Pick your next station','station-tile'):''}</div>`;
     }
-    if(room.layout==='hall')return `<div class="hall-grid">${(room.cameras || []).map(id=>this.cameraTile(id)).join('')}${items.filter(i=>i.type!=='camera').map(i=>this.card(i)).join('')}</div>`;
+    if(room.layout==='hall')return `<div class="hall-grid">${(room.cameras || []).map(id=>this.cameraTile(id)).join('')}<div class="hall-controls">${items.filter(i=>i.type!=='camera').map(i=>this.card(i)).join('')}</div></div>`;
     if(items.length===1 && audio && !video || items.length===1 && items[0].type==='media_player' && items[0].role!=='video')return `<section class="room-audio-card">${this.audioListen(items[0],this.itemState(items[0]),true)}</section>`;
     return `<div class="grid room-control-grid">${items.map(i=>this.card(i)).join('')}</div>`;
   },
   cameraTile(id){
-    const doorbell=this.prefs.doorbell_camera || this.config.doorbell_camera;
-    const view=this.screen==='cctv' && id!==doorbell?'auto':'live';
+    const view=this.screen==='cctv' && this.prefs.camera_grid_mode==='snapshots'?'auto':'live';
     return `<section class="camera-tile"><div class="camera-slot" data-camera="${html(id)}" data-camera-view="${view}"></div><button class="camera-caption" data-camera-open="${html(id)}"><strong>${html(this.config.entity_names?.[id] || label(this.state(id) || {entity_id:id,attributes:{}}))}</strong></button></section>`;
+  },
+  clockHtml(){
+    const markers=Array.from({length:60},(_,i)=>`<line x1="100" y1="7" x2="100" y2="${i%5===0?15:10}" class="${i%5===0?'hour-mark':'minute-mark'}" transform="rotate(${i*6} 100 100)"/>`).join('');
+    return `<button class="idle-clock" data-action="clock-wake" aria-label="Resume wall panel"><svg viewBox="0 0 200 200" aria-hidden="true">${markers}<g class="clock-numbers"><text x="100" y="27">12</text><text x="173" y="100">3</text><text x="100" y="173">6</text><text x="27" y="100">9</text></g><line data-clock-hand x1="100" y1="106" x2="100" y2="59" class="clock-hour"/><line data-clock-hand x1="100" y1="108" x2="100" y2="35" class="clock-minute"/><line data-clock-hand x1="100" y1="114" x2="100" y2="25" class="clock-second"/><circle cx="100" cy="100" r="3" class="clock-pin"/></svg><time></time></button>`;
   },
   roomPlayback(room){
     if(!room)return null;
@@ -78,6 +82,11 @@ const approvedDesign={
   },
   render(){
     if(!this.config)return;
+    if(this.idle && !this.bellCamera){
+      if(!this.shadowRoot.querySelector('.idle-clock'))this.shadowRoot.innerHTML=`<style>${liveStyle}</style>${this.clockHtml()}`;
+      this.updateClock();
+      return;
+    }
     const room=this.rooms.find(r=>r.id===this.roomId || r.name===this.roomId) || this.rooms[0];if(room)this.roomId=room.id;
     const scroll=this.shadowRoot.querySelector('.content')?.scrollTop || 0;
     const shortcuts=this.prefs.shortcuts.map(id=>this.rooms.find(r=>r.id===id || r.name===id)).filter(Boolean);

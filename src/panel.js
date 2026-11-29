@@ -6,6 +6,7 @@ class LiveWallPanel extends HTMLElement {
     this.registry={areas:[],devices:[],entities:[]};this.rooms=[];this.cameras=new Map();this.modal=null;
     this.bell=createDoorbellController({show:camera=>{this.bellCamera=camera;this.render();this.shadowRoot.querySelector('[data-action="bell-close"]')?.focus();},hide:()=>{this.bellCamera=null;this.render();}});
     this.shadowRoot.addEventListener('click',e=>this.click(e));
+    for(const event of ['pointerdown','keydown','wheel'])this.shadowRoot.addEventListener(event,()=>this.resetIdleTimer(),{passive:true});
     this.shadowRoot.addEventListener('change',e=>this.change(e));
     this.shadowRoot.addEventListener('pointerdown',e=>this.pointerDown(e));
     this.shadowRoot.addEventListener('pointerdown',e=>this.startGesture(e));
@@ -24,7 +25,7 @@ class LiveWallPanel extends HTMLElement {
     this.prefs.shortcuts ??= [...(config.shortcuts || [])];this.prefs.climate ||= {};this.roomId=this.prefs.start_room || config.start_room;
     this.prefs.climate_targets ||= {};
     if(!this.prefs.design_version){if(!this.prefs.shortcuts.length)this.prefs.shortcuts=[...(config.shortcuts || [])];this.prefs.design_version=1;}
-    this.save();this.render();
+    this.save();this.render();this.resetIdleTimer();
   }
   set hass(value) {
     const previous=this._hass;this._hass=value;
@@ -55,8 +56,41 @@ class LiveWallPanel extends HTMLElement {
     if(!this.shadowRoot.activeElement?.matches('input,select') && !this.holding)this.render();
   }
   get hass(){return this._hass;}
-  connectedCallback(){if(this._hass)this.subscribe();}
-  disconnectedCallback(){this.unsubscribe?.();this.unsubscribe=null;this.subscription=null;clearTimeout(this.holdTimer);this.bell.dispose();}
+  connectedCallback(){if(this._hass)this.subscribe();this.resetIdleTimer();}
+  disconnectedCallback(){this.unsubscribe?.();this.unsubscribe=null;this.subscription=null;clearTimeout(this.holdTimer);clearTimeout(this.idleTimer);clearInterval(this.clockTimer);this.idle=false;this.bell.dispose();}
+  resetIdleTimer(){
+    clearTimeout(this.idleTimer);
+    const minutes=Number(this.prefs?.idle_minutes ?? 5);
+    if(this.isConnected && !this.idle && minutes>0)this.idleTimer=setTimeout(()=>{
+      if(this.bellCamera || this.modal || this.holding){this.resetIdleTimer();return;}
+      this.showClock();
+    },minutes*60_000);
+  }
+  showClock(){
+    this.modal=null;
+    this.held=null;
+    this.idle=true;
+    clearTimeout(this.idleTimer);
+    clearInterval(this.clockTimer);
+    this.render();
+    this.shadowRoot.querySelector('[data-action="clock-wake"]')?.focus();
+    this.clockTimer=setInterval(()=>this.updateClock(),1000);
+  }
+  updateClock(){
+    const clock=this.shadowRoot.querySelector('.idle-clock');
+    if(!clock)return;
+    const now=new Date();
+    const angles=[(now.getHours()%12)*30+now.getMinutes()/2,now.getMinutes()*6+now.getSeconds()/10,now.getSeconds()*6];
+    clock.querySelectorAll('[data-clock-hand]').forEach((hand,i)=>hand.setAttribute('transform',`rotate(${angles[i]} 100 100)`));
+    const time=now.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+    clock.setAttribute('aria-label',`${time}. Resume wall panel`);
+    clock.querySelector('time').textContent=now.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+  }
+  wakeClock(){
+    this.idle=false;
+    clearInterval(this.clockTimer);
+    this.resetIdleTimer();
+  }
   async subscribe(){
     if(this.subscription || this.unsubscribe || !this.isConnected || !this.hass?.connection)return;
     this.subscription=this.hass.connection.subscribeEvents(()=>this.ring(),DOORBELL_EVENT);
@@ -73,7 +107,7 @@ class LiveWallPanel extends HTMLElement {
     finally{this.loading=false;this.render();}
   }
   save(){try{localStorage.setItem(this.key,JSON.stringify(this.prefs));}catch{this.error='This browser cannot save screen preferences.';}}
-  ring(){try{this.bell.ring(this.prefs.doorbell_camera || this.config.doorbell_camera,this.config.doorbell_seconds);}catch(e){this.error=e.message;this.render();}}
+  ring(){try{const camera=this.prefs.doorbell_camera || this.config.doorbell_camera;if(camera)this.wakeClock();this.bell.ring(camera,this.config.doorbell_seconds);}catch(e){this.error=e.message;this.render();}}
   async call(domain,service,ids,data={}) {
     if(ids)ids=Array.isArray(ids)?ids.map(id=>this.entity(id)):this.entity(ids);
     if(data.group_members)data={...data,group_members:data.group_members.map(id=>this.entity(id))};
@@ -145,7 +179,7 @@ class LiveWallPanel extends HTMLElement {
     const inventory=this.rooms.map(r=>({id:r.id,name:r.name,controls:r.controls.map(id=>({id,name:label(this.state(id)),modes:this.state(id).attributes.supported_color_modes,...(id.startsWith('media_player.')?{platform:this.registry.entities.find(e=>e.entity_id===id)?.platform,sources:this.state(id).attributes.source_list,features:this.state(id).attributes.supported_features,group:this.state(id).attributes.group_members}:{})})),sensors:r.sensors}));
     const assigned=new Set(this.rooms.flatMap(r=>r.controls));
     const unassigned=Object.values(this.hass.states).filter(s=>['media_player','climate','cover','lock'].includes(entityType(s)) && !assigned.has(s.entity_id)).map(s=>({id:s.entity_id,name:label(s),platform:this.registry.entities.find(e=>e.entity_id===s.entity_id)?.platform}));
-    return `<label>Screen name<input data-pref="name" value="${html(this.prefs.name || '')}" placeholder="e.g. Hall screen"></label><label>Start room${this.select('start_room',this.rooms.map(r=>[r.id,r.name]),this.prefs.start_room || this.roomId)}</label><label>Doorbell signal${this.select('doorbell_entity',[['','Choose entity'],...choices(['event','binary_sensor'])],this.prefs.doorbell_entity || this.config.doorbell_entity || '')}</label><label>Doorbell camera${this.select('doorbell_camera',[['','Choose camera'],...choices(['camera'])],this.prefs.doorbell_camera || this.config.doorbell_camera || '')}</label><p class="live-hint">Saved on this device. Hold a top shortcut to remove it.</p><details><summary>Room discovery</summary><p>${this.rooms.length} rooms · ${this.registry.entities.length} registered entities</p><p>Missing readings need a temperature, humidity or illuminance sensor assigned to the room in Home Assistant.</p><pre data-inventory>${html(JSON.stringify({rooms:inventory,unassigned},null,2))}</pre></details>`;
+    return `<label>Screen name<input data-pref="name" value="${html(this.prefs.name || '')}" placeholder="e.g. Hall screen"></label><label>Start room${this.select('start_room',this.rooms.map(r=>[r.id,r.name]),this.prefs.start_room || this.roomId)}</label><label>Doorbell signal${this.select('doorbell_entity',[['','Choose entity'],...choices(['event','binary_sensor'])],this.prefs.doorbell_entity || this.config.doorbell_entity || '')}</label><label>Doorbell camera${this.select('doorbell_camera',[['','Choose camera'],...choices(['camera'])],this.prefs.doorbell_camera || this.config.doorbell_camera || '')}</label><label>Idle clock${this.select('idle_minutes',[['0','Off'],['1','After 1 minute'],['5','After 5 minutes'],['10','After 10 minutes'],['30','After 30 minutes']],String(this.prefs.idle_minutes ?? 5))}</label>${this.button('clock-preview','Preview clock','class="pill"')}<label>CCTV grid${this.select('camera_grid_mode',[['live','Live feeds'],['snapshots','Refreshing snapshots']],this.prefs.camera_grid_mode || 'live')}</label><p class="live-hint">Saved on this device. Hold a top shortcut to remove it.</p><details><summary>Room discovery</summary><p>${this.rooms.length} rooms · ${this.registry.entities.length} registered entities</p><p>Missing readings need a temperature, humidity or illuminance sensor assigned to the room in Home Assistant.</p><pre data-inventory>${html(JSON.stringify({rooms:inventory,unassigned},null,2))}</pre></details>`;
   }
   controlsHtml(item,s){
     const a=s.attributes,type=item.type;
@@ -208,6 +242,8 @@ class LiveWallPanel extends HTMLElement {
     if(t.dataset.white)return this.setWhite(Number(t.dataset.white));
     if(t.dataset.browse!==undefined)return this.browseChoice(Number(t.dataset.browse));
     const action=t.dataset.action;
+    if(action==='clock-preview')return this.showClock();
+    if(action==='clock-wake'){this.wakeClock();return this.render();}
     if(['rooms','cctv'].includes(action)){this.screen=action;this.modal=null;return this.render();}
     if(['settings','wifi','zones'].includes(action)){this.modal={kind:action};return this.render();}
     if(action==='close'){this.modal=this.modal.returnTo || null;return this.render();}
@@ -238,6 +274,7 @@ class LiveWallPanel extends HTMLElement {
   async change(e){
     const t=e.target;if(t.dataset.pref){this.prefs[t.dataset.pref]=t.value;return this.save();}
     const setting=t.dataset.setting;
+    if(setting==='idle_minutes' || setting==='camera_grid_mode'){this.prefs[setting]=t.value;this.save();this.resetIdleTimer();return;}
     if(['start_room','doorbell_entity','doorbell_camera'].includes(setting)){this.prefs[setting]=t.value;this.save();return;}
     if(t.dataset.volume)return this.call('media_player','volume_set',t.dataset.volume,{volume_level:Number(t.value)/100});
     const item=this.item(this.modal?.id);if(!item)return;
@@ -319,7 +356,8 @@ class LiveWallPanel extends HTMLElement {
     }
   }
   async mountCameras(){
-    const slots=[...this.shadowRoot.querySelectorAll('[data-camera]')];if(!slots.length)return;
+    const surface=this.shadowRoot.querySelector('.live-doorbell') || this.shadowRoot.querySelector('.camera-sheet') || this.shadowRoot;
+    const slots=[...surface.querySelectorAll('[data-camera]')];if(!slots.length)return;
     try{const helpers=await window.loadCardHelpers();
       for(const slot of slots){if(!slot.isConnected)continue;const id=slot.dataset.camera,view=slot.dataset.cameraView || 'live',key=`${id}:${view}`;let card=this.cameras.get(key);if(!card || !card.isConnected){card=helpers.createCardElement({type:'picture-entity',entity:id,camera_view:view,aspect_ratio:'16:9',show_name:false,show_state:false,tap_action:{action:'none'},hold_action:{action:'none'}});card.style.setProperty('--ha-card-background','#101714');card.style.setProperty('--primary-background-color','#101714');card.style.setProperty('--ha-card-border-width','0');card.style.setProperty('--ha-card-border-radius','0');this.cameras.set(key,card);}card.hass=this.hass;slot.append(card);}
     }catch(e){for(const slot of slots)if(slot.isConnected)slot.textContent=`Camera could not load: ${e.message}`;}
