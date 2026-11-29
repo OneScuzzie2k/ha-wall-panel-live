@@ -40,13 +40,14 @@ class LiveWallPanel extends HTMLElement {
     }
     if(climateChanged)this.save();
     for(const card of this.cameras.values())card.hass=value;
+    if(this.heatingCard?.isConnected)this.heatingCard.hass=value;
     this.rooms=roomModel(value,this.registry,this.config);
     // Camera cards must stay connected while video plays. HA may send hundreds
     // of unrelated entity updates; never remount the doorbell stream for those.
     if(this.bellCamera || this.screen==='cctv' || this.modal?.kind==='camera')return;
     const visible=this.screen==='rooms'?this.rooms:this.rooms.filter(r=>r.id===this.roomId || r.name===this.roomId);
-    const ids=[...visible.flatMap(r=>[...r.controls,...r.sensors]),...this.rooms.flatMap(r=>r.controls.filter(id=>id.startsWith('media_player.'))),...Object.values(this.config.audio_routes || {}).map(r=>r.player),...(this.modal?.kind==='entity'?this.item(this.modal.id)?.entities || []:[])];
-    const displayAttributes=['brightness','rgb_color','rgbw_color','color_temp_kelvin','supported_color_modes','current_position','temperature','current_temperature','fan_mode','hvac_action','source','source_list','media_title','media_artist','media_album_name','entity_picture','group_members','selected_source_kind'];
+    const ids=[...visible.flatMap(r=>[...r.controls,...r.sensors]),...this.rooms.flatMap(r=>r.controls.filter(id=>id.startsWith('media_player.'))),...Object.values(this.config.audio_routes || {}).map(r=>r.player),...Object.values(this.config.music_assistant_players || {}),...this.rooms.flatMap(r=>r.controls.map(id=>value.states[id]?.attributes.companion_entity_id).filter(Boolean)),...(this.modal?.kind==='entity'?this.item(this.modal.id)?.entities || []:[])];
+    const displayAttributes=['brightness','rgb_color','rgbw_color','color_temp_kelvin','supported_color_modes','current_position','temperature','current_temperature','fan_mode','hvac_action','source','source_list','media_title','media_artist','media_album_name','entity_picture','media_image_url','media_image_url_local','companion_entity_id','group_members','selected_source_kind'];
     const signature=JSON.stringify(ids.map(id=>{const s=value.states[id];return s?[id,s.state,...displayAttributes.map(key=>s.attributes[key])]:[id];}));
     if(this.signature===signature)return;
     this.signature=signature;
@@ -91,10 +92,11 @@ class LiveWallPanel extends HTMLElement {
   itemState(item){
     const states=item.entities.map(id=>this.state(id)).filter(Boolean),first=states.find(s=>!unavailable(s)) || states[0];
     if(!first)return {state:'unavailable',attributes:{}};
-    if(states.length===1){let s=mediaRoleState(first,item.role,this.rooms.find(r=>r.id===item.id.split(':').slice(1).join(':')));const route=this.config.audio_routes?.[item.entities[0]];if(item.role!=='video' && route && s.attributes.source===route.source){const ma=this.state(this.config.music_assistant_players?.[route.player]);s=playbackWithCompanion(s,ma&&playbackVisible(ma)?ma:this.state(route.player));}return s;}
+    if(states.length===1){let s=mediaRoleState(first,item.role,this.rooms.find(r=>r.id===item.id.split(':').slice(1).join(':')));const route=this.config.audio_routes?.[item.entities[0]];const companion=this.state(s.attributes.companion_entity_id);if(playbackVisible(s) && playbackVisible(companion))s=playbackWithCompanion(s,companion);if(item.role!=='video' && route && s.attributes.source===route.source){const ma=this.state(this.config.music_assistant_players?.[route.player]);s=playbackWithCompanion(s,ma&&playbackVisible(ma)?ma:this.state(route.player));}return s;}
     const active=states.some(s=>['on','open','opening'].includes(s.state));
+    const moving=states.find(s=>s.state==='opening' || s.state==='closing')?.state;
     const positions=states.map(s=>s.attributes.current_position).filter(Number.isFinite);
-    return {...first,state:item.type==='cover'?(active?'open':'closed'):(active?'on':'off'),attributes:{...first.attributes,...(positions.length?{current_position:Math.round(positions.reduce((a,b)=>a+b,0)/positions.length)}:{})}};
+    return {...first,state:item.type==='cover'?(moving || (active?'open':'closed')):(active?'on':'off'),attributes:{...first.attributes,...(positions.length?{current_position:Math.round(positions.reduce((a,b)=>a+b,0)/positions.length)}:{})}};
   }
   readings(room){
     const r=roomReadings(room,this.hass.states);
@@ -301,6 +303,20 @@ class LiveWallPanel extends HTMLElement {
     const cleanup=()=>{t.removeEventListener('pointermove',update);t.removeEventListener('pointerup',finish);t.removeEventListener('pointercancel',cancel);this.holding=false;if(t.hasPointerCapture(event.pointerId))t.releasePointerCapture(event.pointerId);};
     const finish=()=>{cleanup();if(dial)this.call('climate','set_temperature',item.entities,{temperature:next});else this.call('light','turn_on',item.entities,{rgb_color:next});};
     const cancel=()=>{cleanup();this.render();};t.addEventListener('pointermove',update);t.addEventListener('pointerup',finish);t.addEventListener('pointercancel',cancel);update(event);
+  }
+  async mountHeating(){
+    const slot=this.shadowRoot.querySelector('[data-heating-card]');
+    if(!slot)return;
+    try{
+      const helpers=await window.loadCardHelpers();
+      if(!slot.isConnected)return;
+      const card=helpers.createCardElement(this.config.heating_cards[slot.dataset.heatingCard]);
+      this.heatingCard=card;
+      card.hass=this.hass;
+      slot.replaceChildren(card);
+    }catch{
+      if(slot.isConnected)slot.textContent='Heating controls are unavailable.';
+    }
   }
   async mountCameras(){
     const slots=[...this.shadowRoot.querySelectorAll('[data-camera]')];if(!slots.length)return;

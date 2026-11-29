@@ -79,6 +79,6 @@ export function playbackVisible(state){
 export function playbackWithCompanion(state,companion){
   if(unavailable(state) || ['off','standby'].includes(state.state) || unavailable(companion))return state;
   const attrs={...state.attributes};
-  for(const key of ['media_title','media_artist','media_album_name','media_series_title','media_season','media_episode','media_channel','entity_picture'])if(companion.attributes[key])attrs[key]=companion.attributes[key];
+  for(const key of ['media_title','media_artist','media_album_name','media_series_title','media_season','media_episode','media_channel','entity_picture','media_image_url','media_image_url_local'])if(companion.attributes[key])attrs[key]=companion.attributes[key];
   return {...state,state:['playing','paused','buffering'].includes(companion.state)?companion.state:state.state,attributes:attrs};
 }
