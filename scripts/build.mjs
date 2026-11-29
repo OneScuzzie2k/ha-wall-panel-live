@@ -1,0 +1,10 @@
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const qr=await readFile(require.resolve('qrcode-generator'),'utf8');
+const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
+const [common,model,doorbell,design,panel,css,extra]=await Promise.all(['src/common.js','src/model.js','src/doorbell.js','src/design.js','src/panel.js','src/panel.css','src/live.css'].map(read));
+const bundle=qr+'\n'+common+'\n'+model.replaceAll('export ','')+'\n'+doorbell.replaceAll('export ','')+'\n'+design+'\n'+panel.replace("'__LIVE_STYLE__'",()=>JSON.stringify(css+'\n'+extra));
+await mkdir(new URL('../dist/',import.meta.url),{recursive:true});
+await writeFile(new URL('../dist/ha-wall-panel-live.js',import.meta.url),bundle);
+console.log('Built live card; house configuration is supplied privately by Home Assistant.');

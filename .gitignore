@@ -1,0 +1,6 @@
+node_modules/
+private/
+.env*
+*.local.*
+site.json
+preferences.json

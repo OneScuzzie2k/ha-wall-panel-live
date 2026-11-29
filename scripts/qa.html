@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wall Panel layout checks</title>
+<style>body{margin:0;padding:14px;background:#101512;color:#d8e2d8;font:14px system-ui}header{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:12px}button{padding:8px 14px;color:inherit;background:#27382c;border:1px solid #70816f;border-radius:8px}iframe{display:block;margin:auto;border:1px solid #415044;border-radius:12px;background:#17201b;max-width:none}small{color:#9aab9b}</style>
+<header><strong>Layout checks</strong><button data-size="1024,768">iPad · 1024 × 768</button><button data-size="1194,834">iPad · 1194 × 834</button><button data-size="1024,600">Panel · 1024 × 600</button><button data-size="768,1024">Portrait · 768 × 1024</button><small id="size">1024 × 768</small></header>
+<iframe title="Live Wall Panel" src="/wall-panel/rooms" width="1024" height="768"></iframe>
+<script>for(const button of document.querySelectorAll('button'))button.addEventListener('click',()=>{const [width,height]=button.dataset.size.split(',');const frame=document.querySelector('iframe');frame.width=width;frame.height=height;document.querySelector('#size').textContent=width+' × '+height;});</script></html>

@@ -1,0 +1,11 @@
+# Optional Home Assistant package. Contains no house-specific configuration.
+# Call script.wall_panel_test_doorbell in Developer Tools > Actions.
+script:
+  wall_panel_test_doorbell:
+    alias: Wall Panel - Test doorbell
+    description: Show the configured doorbell camera on connected wall panels.
+    mode: restart
+    sequence:
+      - event: wall_panel_doorbell
+        event_data:
+          test: true

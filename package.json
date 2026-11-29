@@ -1,0 +1,1 @@
+{"name":"ha-wall-panel-live","version":"0.1.0","private":true,"type":"module","scripts":{"build":"node scripts/build.mjs","check":"node --check src/panel.js && node --test && npm run build"},"devDependencies":{"qrcode-generator":"^2.0.4"}}
