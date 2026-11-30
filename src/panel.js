@@ -53,7 +53,9 @@ class LiveWallPanel extends HTMLElement {
     if(this.signature===signature)return;
     this.signature=signature;
     // Keep text edits and sliders intact while HA pushes unrelated updates.
-    if(!this.shadowRoot.activeElement?.matches('input,select') && !this.holding)this.render();
+    if(!this.shadowRoot.activeElement?.matches('input,select') && !this.holding){
+      if(!this.refreshHallControls())this.render();
+    }
   }
   get hass(){return this._hass;}
   connectedCallback(){if(this._hass)this.subscribe();this.resetIdleTimer();}
@@ -357,10 +359,35 @@ class LiveWallPanel extends HTMLElement {
   }
   async mountCameras(){
     const surface=this.shadowRoot.querySelector('.live-doorbell') || this.shadowRoot.querySelector('.camera-sheet') || this.shadowRoot;
-    const slots=[...surface.querySelectorAll('[data-camera]')];if(!slots.length)return;
-    try{const helpers=await window.loadCardHelpers();
-      for(const slot of slots){if(!slot.isConnected)continue;const id=slot.dataset.camera,view=slot.dataset.cameraView || 'live',key=`${id}:${view}`;let card=this.cameras.get(key);if(!card || !card.isConnected){card=helpers.createCardElement({type:'picture-entity',entity:id,camera_view:view,aspect_ratio:'16:9',show_name:false,show_state:false,tap_action:{action:'none'},hold_action:{action:'none'}});card.style.setProperty('--ha-card-background','#101714');card.style.setProperty('--primary-background-color','#101714');card.style.setProperty('--ha-card-border-width','0');card.style.setProperty('--ha-card-border-radius','0');this.cameras.set(key,card);}card.hass=this.hass;slot.append(card);}
-    }catch(e){for(const slot of slots)if(slot.isConnected)slot.textContent=`Camera could not load: ${e.message}`;}
+    const slots=[...surface.querySelectorAll('[data-camera]')];
+    if(!slots.length)return;
+    const doorbell=this.prefs.doorbell_camera || this.config.doorbell_camera;
+    const front=slots.find(slot=>slot.dataset.camera===doorbell && slot.dataset.cameraView!=='auto');
+    if(front){
+      slots.splice(slots.indexOf(front),1);
+      slots.unshift(front);
+    }
+    const grid=surface===this.shadowRoot && this.screen==='cctv';
+    this.cameras.clear();
+    try{
+      const helpers=await window.loadCardHelpers();
+      for(const slot of slots){
+        if(!slot.isConnected)break;
+        const original=slot.dataset.camera;
+        const preview=slot.hasAttribute('data-camera-preview') && this.config.camera_previews?.[original];
+        const id=preview && !unavailable(this.state(preview))?preview:original;
+        const view=slot.dataset.cameraView || 'live';
+        const card=helpers.createCardElement({type:'picture-entity',entity:id,camera_view:view,aspect_ratio:'16:9',show_name:false,show_state:false,tap_action:{action:'none'},hold_action:{action:'none'}});
+        card.style.cssText='--ha-card-background:#101714;--primary-background-color:#101714;--ha-card-border-width:0;--ha-card-border-radius:0';
+        this.cameras.set(slot,card);
+        card.hass=this.hass;
+        slot.append(card);
+        // Give the doorbell a head start before negotiating the remaining streams.
+        if(view==='live' && slots.length>1 && (slot===front || grid)){
+          await new Promise(resolve=>setTimeout(resolve,slot===front?950:120));
+        }
+      }
+    }catch(e){for(const slot of slots)if(slot.isConnected && !slot.firstElementChild)slot.textContent=`Camera could not load: ${e.message}`;}
   }
   getCardSize(){return 12;}
 }

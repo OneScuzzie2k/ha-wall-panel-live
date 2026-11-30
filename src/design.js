@@ -39,8 +39,14 @@ const approvedDesign={
     const glyph=item.icon || (/fountain/i.test(item.name)?'fountain':visualType==='audio'?'music':visualType==='switch'?'power':visualType==='lock'?(s.state==='locked'?'lock':'unlock'):visualType);
     const art=['light','cover','lock'].includes(type)?controlArtwork({type:visualType,label:item.name},s):type==='climate'?`<span class="temperature-art">${html(a.current_temperature ?? '—')}<small>°</small></span>`:item.icon==='dartboard'?`<span class="feature-art dartboard-art">${icon('dartboard')}</span>`:/fountain/i.test(item.name)?'<span class="feature-art water-art"><i></i><i></i><i></i></span>':'';
     if(type==='light'){
-      const drawing=item.fixtures?`<span class="fixture-bulbs">${item.entities.map(id=>{const lamp=this.state(id),name=this.config.entity_names?.[id] || (lamp?label(lamp):id);return `<span class="fixture-bulb ${unavailable(lamp)?'unavailable':''}" role="img" aria-label="${html(name)}: ${html(lamp?.state || 'unavailable')}">${controlArtwork({type:'light'},lamp)}<span class="light-name">${html(this.lightName(name))}</span></span>`;}).join('')}</span>`:art;
-      return `<button class="tile type-light icon-light-card ${item.fixtures?'fixture-overview':''} state-${html(s.state)} ${active?'active':''} ${extra}" data-item="${html(item.id)}" aria-label="${html(item.name)}: ${html(s.state)}${item.fixtures?'. Open individual lights':''}" ${!item.fixtures?`aria-pressed="${active}"`:''} ${unavailable(s)?'disabled':''}>${drawing}${item.fixtures?'':`<span class="light-name">${html(this.lightName(item.name))}</span>`}</button>`;
+      if(item.fixtures){
+        const bulbs=item.entities.map(id=>{
+          const lamp=this.state(id), name=this.config.entity_names?.[id] || (lamp?label(lamp):id);
+          return `<button class="fixture-bulb" data-item="${html(id)}" aria-label="${html(name)}" aria-pressed="${lamp?.state==='on'}" ${unavailable(lamp)?'disabled':''}>${controlArtwork({type:'light'},lamp)}<span class="light-name">${html(this.lightName(name))}</span></button>`;
+        }).join('');
+        return `<div class="tile type-light icon-light-card fixture-overview ${active?'active':''} ${extra}"><button class="fixture-open" data-item="${html(item.id)}" aria-label="Open ${html(item.name)} controls"></button><div class="fixture-bulbs">${bulbs}</div></div>`;
+      }
+      return `<button class="tile type-light icon-light-card state-${html(s.state)} ${active?'active':''} ${extra}" data-item="${html(item.id)}" aria-label="${html(item.name)}: ${html(s.state)}" aria-pressed="${active}" ${unavailable(s)?'disabled':''}>${art}<span class="light-name">${html(this.lightName(item.name))}</span></button>`;
     }
     const fixtures=item.fixtures?`<span class="fixture-summary">${item.entities.map(id=>{const light=this.state(id),on=light?.state==='on',name=this.config.entity_names?.[id] || (light?label(light):id);return `<span class="fixture-summary-row ${on?'on':''} ${unavailable(light)?'unavailable':''}"><i></i><span>${html(name.replace(new RegExp('^'+roomNamePattern(this.rooms.find(r=>r.id===this.roomId)?.name || '')+'\\s*','i'),''))}</span><small>${unavailable(light)?'Unavailable':on?Number.isFinite(light.attributes.brightness)?`${Math.round(light.attributes.brightness/2.55)}%`:'On':'Off'}</small></span>`;}).join('')}</span>`:'';
     return `<button class="tile type-${visualType} state-${html(s.state)}${active?' active':''} ${item.fixtures?'fixture-overview':''} ${extra}" data-item="${html(item.id)}" ${unavailable(s)?'disabled':''} ${!item.fixtures&&['light','switch'].includes(type)?`aria-pressed="${active}"`:''}>${type==='media_player'?this.mediaArt(s):''}<span class="tile-top"><span class="glyph">${icon(glyph)}</span>${status?`<span class="card-status">${html(status)}</span>`:type==='cover'?'':'<span class="state-dot"></span>'}</span>${art}${fixtures}<span class="card-copy"><strong>${html(item.name)}</strong><small>${html(item.fixtures?'Tap to choose a light':detailOverride ?? detail)}</small></span></button>`;
@@ -55,13 +61,25 @@ const approvedDesign={
       const lightTiles=items.filter(item=>item.type==='light').map(item=>this.card(item,'garden-light')).join('');
       return `<div class="grid garden-grid">${lightTiles}${music}${this.actionCard('room-off','power',`${room.name} Off`,'Music, lights & fountain','off-action')}${items.filter(i=>i.type==='switch' || i.type==='cover').map(i=>this.card(i)).join('')}${audio?this.actionCard('favourites','star','Station Favourites','Pick your next station','station-tile'):''}</div>`;
     }
-    if(room.layout==='hall')return `<div class="hall-grid">${(room.cameras || []).map(id=>this.cameraTile(id)).join('')}<div class="hall-controls">${items.filter(i=>i.type!=='camera').map(i=>this.card(i)).join('')}</div></div>`;
+    if(room.layout==='hall')return `<div class="hall-grid">${(room.cameras || []).map(id=>this.cameraTile(id)).join('')}<div class="hall-controls" data-hall-room="${html(room.id)}">${this.hallControls(room)}</div></div>`;
     if(items.length===1 && audio && !video || items.length===1 && items[0].type==='media_player' && items[0].role!=='video')return `<section class="room-audio-card">${this.audioListen(items[0],this.itemState(items[0]),true)}</section>`;
     return `<div class="grid room-control-grid">${items.map(i=>this.card(i)).join('')}</div>`;
   },
+  hallControls(room){return this.items(room).filter(item=>item.type!=='camera').map(item=>this.card(item)).join('');},
+  refreshHallControls(){
+    if(this.screen || this.modal || this.bellCamera || this.idle || this.error)return false;
+    const room=this.rooms.find(r=>r.id===this.roomId && r.layout==='hall');
+    const controls=this.shadowRoot.querySelector('.hall-controls');
+    if(!room || controls?.dataset.hallRoom!==room.id)return false;
+    // Keep the camera elements attached while readings and controls update.
+    controls.innerHTML=this.hallControls(room);
+    this.shadowRoot.querySelector('.design-readings').innerHTML=this.readings(room);
+    this.shadowRoot.querySelector('.zone-players').innerHTML=this.playbackBar(room);
+    return true;
+  },
   cameraTile(id){
     const view=this.screen==='cctv' && this.prefs.camera_grid_mode==='snapshots'?'auto':'live';
-    return `<section class="camera-tile"><div class="camera-slot" data-camera="${html(id)}" data-camera-view="${view}"></div><button class="camera-caption" data-camera-open="${html(id)}"><strong>${html(this.config.entity_names?.[id] || label(this.state(id) || {entity_id:id,attributes:{}}))}</strong></button></section>`;
+    return `<section class="camera-tile"><div class="camera-slot" data-camera="${html(id)}" data-camera-view="${view}" data-camera-preview></div><button class="camera-caption" data-camera-open="${html(id)}"><strong>${html(this.config.entity_names?.[id] || label(this.state(id) || {entity_id:id,attributes:{}}))}</strong></button></section>`;
   },
   clockHtml(){
     const markers=Array.from({length:60},(_,i)=>`<line x1="100" y1="7" x2="100" y2="${i%5===0?15:10}" class="${i%5===0?'hour-mark':'minute-mark'}" transform="rotate(${i*6} 100 100)"/>`).join('');
