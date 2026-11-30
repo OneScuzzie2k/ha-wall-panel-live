@@ -2594,20 +2594,23 @@ const approvedDesign={
     const title=this.screen==='rooms'?'Rooms':this.screen==='cctv'?'CCTV':room?.name || 'Rooms';
     const cameraIds=this.config.cameras || Object.values(this.hass?.states || {}).filter(s=>s.entity_id.startsWith('camera.')&&!unavailable(s)).map(s=>s.entity_id);
     const content=this.screen==='rooms'?`<div class="rooms">${this.rooms.map(r=>`<button class="room" data-room="${html(r.id)}"><span class="room-emblem">${icon('rooms')}</span><span class="room-copy"><strong>${html(r.name)}</strong><span class="room-summary">${this.readings(r)}</span></span>${icon('chevron')}</button>`).join('')}</div>`:this.screen==='cctv'?`<div class="camera-grid">${cameraIds.map(id=>this.cameraTile(id)).join('')}</div>`:room?this.roomContent(room):`<p class="muted">${this.loading?'Loading room devices…':'Room configuration is required.'}</p>`;
-    this.shadowRoot.innerHTML=`<style>${liveStyle}</style><article ${this.bellCamera?"inert":""} class="panel workshop ${!this.screen?(room?.layout==='garden'?'garden-theme':room?.layout==='hall'?'hall-theme':room?.layout==='garage'?'garage-theme':'room-theme'):'room-theme'}"><header class="top"><div class="brand"><h1 class="room-title">${html(title)}</h1></div><nav aria-label="Dashboard">${shortcuts.map(r=>`<button class="pill room-shortcut" data-shortcut="${html(r.id)}" ${!this.screen&&r.id===this.roomId?'aria-current="page"':''}>${html(r.name)}</button>`).join('')}${this.button('rooms',icon('rooms')+' Rooms',`class="pill" ${this.screen==='rooms'?'aria-current="page"':''}`)}${this.button('cctv',icon('camera')+' CCTV',`class="pill" ${this.screen==='cctv'?'aria-current="page"':''}`)}${this.prefs.christmas_time?this.button('christmas',icon('star')+' Christmas','class="pill christmas-shortcut" aria-haspopup="dialog"'):''}${this.config.guest_wifi?this.button('wifi',icon('wifi'),'class="pill guest-wifi-button" aria-label="Guest Wi-Fi"'):''}${this.button('settings','<span aria-hidden="true">⚙</span>','class="pill" aria-label="Screen settings"')}</nav></header>
+    this.shadowRoot.innerHTML=`<style>${liveStyle}</style><article ${this.bellCamera?"inert":""} class="panel workshop ${!this.screen?(room?.layout==='garden'?'garden-theme':room?.layout==='hall'?'hall-theme':room?.layout==='garage'?'garage-theme':'room-theme'):'room-theme'}"><header class="top"><div class="brand"><h1 class="room-title">${html(title)}</h1></div><nav aria-label="Dashboard">${shortcuts.map(r=>`<button class="pill room-shortcut" data-shortcut="${html(r.id)}" ${!this.screen&&r.id===this.roomId?'aria-current="page"':''}>${html(r.name)}</button>`).join('')}${this.button('rooms',icon('rooms')+' Rooms',`class="pill" ${this.screen==='rooms'?'aria-current="page"':''}`)}${this.button('cctv',icon('camera')+' CCTV',`class="pill" ${this.screen==='cctv'?'aria-current="page"':''}`)}${this.christmasTime?this.christmasShortcut():''}${this.config.guest_wifi?this.button('wifi',icon('wifi'),'class="pill guest-wifi-button" aria-label="Guest Wi-Fi"'):''}${this.button('settings','<span aria-hidden="true">⚙</span>','class="pill" aria-label="Screen settings"')}</nav></header>
     ${!this.screen&&room?`<div class="design-readings">${this.readings(room)}</div>`:''}${this.error?`<div class="live-error" role="alert">${html(this.error)} ${this.button('dismiss','Dismiss')}</div>`:''}<main class="content">${content}</main><aside class="zone-players" aria-label="Now playing">${this.playbackBar(this.screen?null:room)}</aside><footer class="footer"><span role="status">${html(this.message || '')}</span></footer>${this.modal?this.modalHtml():''}</article>${this.bellCamera?this.doorbellHtml():''}`;
     this.shadowRoot.querySelector('.content').scrollTop=scroll;this.mountCameras();this.mountHeating();
+  },
+  christmasShortcut(){
+    return this.button('christmas',icon('star')+' Christmas','class="pill christmas-shortcut" aria-haspopup="dialog"');
   },
   christmasCard(){
     const bulbs=[[49,26],[43,37],[55,40],[37,49],[52,51],[61,53],[31,62],[43,64],[56,65],[67,65],[24,76],[36,78],[49,75],[60,80],[73,77]];
     return `<div class="christmas-trees">${['1','2'].map(tree=>{
-      const {on,enabled,text}=this.christmasTreeStatus(tree);
-      return `<button class="christmas-tree tree-${tree}" data-christmas-tree="${tree}" aria-label="Christmas Tree ${tree}" aria-pressed="${on}" ${enabled?'':'disabled'}>
+      const {on,enabled,text}=this.christmasTreeStatus(tree),name=html(this.christmasTreeName(tree));
+      return `<button class="christmas-tree tree-${tree}" data-christmas-tree="${tree}" aria-label="${name}" aria-pressed="${on}" ${enabled?'':'disabled'}>
         <span class="christmas-illustration" aria-hidden="true">
           <span class="christmas-star"></span><span class="christmas-trunk"></span><span class="christmas-branches"></span>
           ${bulbs.map(([x,y],i)=>`<i class="christmas-bulb" style="--x:${x}%;--y:${y}%;--bulb-size:${i%3===0?6:4}px"></i>`).join('')}
         </span>
-        <strong>Christmas Tree ${tree}</strong><small role="status">${html(text)}</small>
+        <strong>${name}</strong><small role="status">${html(text)}</small>
       </button>`;
     }).join('')}</div>`;
   },
@@ -2719,6 +2722,8 @@ class LiveWallPanel extends HTMLElement {
     for(const card of this.cameras.values())card.hass=value;
     if(this.heatingCard?.isConnected)this.heatingCard.hass=value;
     this.rooms=roomModel(value,this.registry,this.config);
+    const season=this.config.christmas_time_entity;
+    if(season && previous?.states[season]?.state!==value.states[season]?.state)this.syncChristmasTime();
     if(this.modal?.kind==='christmas')this.updateChristmasTrees();
     // Camera cards must stay connected while video plays. HA may send hundreds
     // of unrelated entity updates; never remount the doorbell stream for those.
@@ -2944,19 +2949,28 @@ class LiveWallPanel extends HTMLElement {
     return `<div class="live-scrim"><section class="live-dialog ${['rooms','cctv'].includes(kind)?'wide':''}" role="dialog" aria-modal="true" aria-label="${html(title)}"><header><h2>${html(title)}</h2>${this.button('close',icon('close'),'aria-label="Close"')}</header><div class="live-dialog-body">${body}</div></section></div>`;
   }
   select(name,options,current){return `<select data-setting="${name}">${options.map(o=>{const [value,text]=Array.isArray(o)?o:[o,o];return `<option value="${html(value)}" ${value===current?'selected':''}>${html(text)}</option>`;}).join('')}</select>`;}
-  christmasPlug(tree){return this.prefs.christmas_plugs?.[tree] || '';}
+  get christmasTime(){
+    const entity=this.config.christmas_time_entity;
+    return entity?this.state(entity)?.state==='on':this.prefs.christmas_time ?? (this.config.christmas_time===true);
+  }
+  christmasPlug(tree){return this.config.christmas_trees?.[tree]?.entity || this.prefs.christmas_plugs?.[tree] || '';}
+  christmasTreeName(tree){return this.config.christmas_trees?.[tree]?.name || `Christmas Tree ${tree}`;}
   christmasSettings(){
-    const enabled=this.prefs.christmas_time===true;
+    const entity=this.config.christmas_time_entity,state=this.state(entity)?.state;
+    const disabled=entity && state!=='on' && state!=='off';
+    const toggle=`<label class="christmas-enable">Christmas time${entity?' (all screens)':''}<input type="checkbox" role="switch" data-setting="christmas_time" ${this.christmasTime?'checked':''} ${disabled?'disabled':''}></label>`;
+    const assignableTrees=['1','2'].filter(tree=>!this.config.christmas_trees?.[tree]?.entity);
+    if(!this.christmasTime || !assignableTrees.length)return `<fieldset class="christmas-settings"><legend>Christmas</legend>${toggle}</fieldset>`;
     const switches=Object.values(this.hass?.states || {}).filter(s=>entityType(s)==='switch')
       .sort((a,b)=>label(a).localeCompare(label(b)));
-    const plugs=['1','2'].map(tree=>{
+    const plugs=assignableTrees.map(tree=>{
       const current=this.christmasPlug(tree),other=this.christmasPlug(tree==='1'?'2':'1');
       const choices=switches.filter(s=>s.entity_id!==other)
         .map(s=>[s.entity_id,`${label(s)} · ${s.entity_id}`]);
       if(current && !choices.some(([id])=>id===current))choices.push([current,`${current} · Unavailable`]);
-      return `<label>Christmas Tree ${tree}${this.select(`christmas_plug_${tree}`,[['','Choose a plug'],...choices],current)}</label>`;
+      return `<label>${html(this.christmasTreeName(tree))}${this.select(`christmas_plug_${tree}`,[['','Choose a plug'],...choices],current)}</label>`;
     }).join('');
-    return `<fieldset class="christmas-settings"><legend>Christmas</legend><label class="christmas-enable">Christmas time<input type="checkbox" role="switch" data-setting="christmas_time" ${enabled?'checked':''}></label>${enabled?plugs:''}</fieldset>`;
+    return `<fieldset class="christmas-settings"><legend>Christmas</legend>${toggle}${plugs}</fieldset>`;
   }
   christmasTreeStatus(tree){
     const id=this.christmasPlug(tree),state=this.state(id)?.state;
@@ -2970,6 +2984,24 @@ class LiveWallPanel extends HTMLElement {
       button.disabled=!enabled;
       const status=button.querySelector('small');
       if(status.textContent!==text)status.textContent=text;
+    }
+  }
+  syncChristmasTime(){
+    const shortcut=this.shadowRoot.querySelector('[data-action="christmas"]');
+    if(!this.christmasTime){
+      shortcut?.remove();
+      if(this.modal?.kind==='christmas'){
+        this.modal=null;
+        this.shadowRoot.querySelector('.christmas-sheet')?.closest('.layer')?.remove();
+      }
+    }else if(!shortcut){
+      this.shadowRoot.querySelector('[data-action="cctv"]')?.insertAdjacentHTML('afterend',this.christmasShortcut());
+    }
+    const settings=this.shadowRoot.querySelector('.christmas-settings');
+    if(settings){
+      const focused=settings.contains(this.shadowRoot.activeElement);
+      settings.outerHTML=this.christmasSettings();
+      if(focused)this.shadowRoot.querySelector('[data-setting="christmas_time"]')?.focus();
     }
   }
   settingsHtml(){
@@ -3027,7 +3059,7 @@ class LiveWallPanel extends HTMLElement {
     const t=e.target.closest('button');if(!t)return;
     if(t.dataset.roomPower)return this.roomOff(this.rooms.find(r=>r.id===t.dataset.roomPower));
     if(t.dataset.zoneOff)return this.roomOff(this.rooms.find(r=>r.id===t.dataset.zoneOff));
-    if(t.dataset.christmasTree && this.prefs.christmas_time && this.modal?.kind==='christmas'){
+    if(t.dataset.christmasTree && this.christmasTime && this.modal?.kind==='christmas'){
       const {id,on,enabled}=this.christmasTreeStatus(t.dataset.christmasTree);
       if(enabled && id.startsWith('switch.'))return this.call('switch',on?'turn_off':'turn_on',id);
       return;
@@ -3052,7 +3084,7 @@ class LiveWallPanel extends HTMLElement {
     if(action==='clock-wake'){this.wakeClock();return this.render();}
     if(['rooms','cctv'].includes(action)){this.screen=action;this.modal=null;this.rememberView();return this.render();}
     if(['settings','wifi','zones'].includes(action)){this.modal={kind:action};return this.render();}
-    if(action==='christmas' && this.prefs.christmas_time){this.modal={kind:'christmas'};return this.render();}
+    if(action==='christmas' && this.christmasTime){this.modal={kind:'christmas'};return this.render();}
     if(action==='close'){this.modal=this.modal.returnTo || null;return this.render();}
     if(action==='bell-close')return this.bell.close();
     if(action==='bell-ask-unlock' && this.bellCamera && this.state(this.config.doorbell_lock)?.state==='locked'){
@@ -3087,6 +3119,9 @@ class LiveWallPanel extends HTMLElement {
   async change(e){
     const t=e.target;if(t.dataset.pref){this.prefs[t.dataset.pref]=t.value;return this.save();}
     const setting=t.dataset.setting;
+    if(setting==='christmas_time' && this.config.christmas_time_entity){
+      return this.call('input_boolean',t.checked?'turn_on':'turn_off',this.config.christmas_time_entity);
+    }
     if(setting==='christmas_time' || /^christmas_plug_[12]$/.test(setting)){
       if(setting==='christmas_time')this.prefs.christmas_time=t.checked;
       else {

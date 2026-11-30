@@ -25,6 +25,14 @@ doorbell_camera: camera.example_doorbell
 doorbell_seconds: 20
 # Optional: offer a confirmed unlock action inside the doorbell overlay.
 doorbell_lock: lock.example_front_door
+christmas_time_entity: input_boolean.example_christmas_time
+christmas_trees:
+  "1":
+    name: First tree
+    entity: switch.example_first_tree
+  "2":
+    name: Second tree
+    entity: switch.example_second_tree
 rooms:
   - name: Example room
     groups:
@@ -44,6 +52,8 @@ rooms:
 Tap toggles individual lights, covers and locks. Light cards show their state through their icon; accessible names remain available to screen readers. A room lighting overview opens its individual lights. Hold a dimmable or colour light to open its controls; on/off-only lights have no settings. Climate cards open their controls on tap, with power inside the overlay. The bottom bar shows only the current room; Sessions opens powered audio/video zones with individual Room Off controls. Hold a room to add a top shortcut, and hold a shortcut to remove it. These preferences are local to the browser and profile. Clearing browser data resets them; separate iPads/screens remain independent.
 
 The optional `guest_wifi` setting accepts `ssid`, `security` (default `nopass`), `password` for secured Wi-Fi and `portal_password` for a separate captive portal. Credentials remain in private HA configuration and are visible to users who can access that dashboard.
+
+`christmas_trees` assigns a named switch to each Christmas tree across all screens. Set `christmas_time_entity` to a Home Assistant Toggle helper to make Christmas visibility a shared setting. Without a helper, each screen controls Christmas visibility locally.
 
 ## Doorbell service test
 

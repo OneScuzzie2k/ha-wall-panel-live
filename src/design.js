@@ -133,20 +133,23 @@ const approvedDesign={
     const title=this.screen==='rooms'?'Rooms':this.screen==='cctv'?'CCTV':room?.name || 'Rooms';
     const cameraIds=this.config.cameras || Object.values(this.hass?.states || {}).filter(s=>s.entity_id.startsWith('camera.')&&!unavailable(s)).map(s=>s.entity_id);
     const content=this.screen==='rooms'?`<div class="rooms">${this.rooms.map(r=>`<button class="room" data-room="${html(r.id)}"><span class="room-emblem">${icon('rooms')}</span><span class="room-copy"><strong>${html(r.name)}</strong><span class="room-summary">${this.readings(r)}</span></span>${icon('chevron')}</button>`).join('')}</div>`:this.screen==='cctv'?`<div class="camera-grid">${cameraIds.map(id=>this.cameraTile(id)).join('')}</div>`:room?this.roomContent(room):`<p class="muted">${this.loading?'Loading room devices…':'Room configuration is required.'}</p>`;
-    this.shadowRoot.innerHTML=`<style>${liveStyle}</style><article ${this.bellCamera?"inert":""} class="panel workshop ${!this.screen?(room?.layout==='garden'?'garden-theme':room?.layout==='hall'?'hall-theme':room?.layout==='garage'?'garage-theme':'room-theme'):'room-theme'}"><header class="top"><div class="brand"><h1 class="room-title">${html(title)}</h1></div><nav aria-label="Dashboard">${shortcuts.map(r=>`<button class="pill room-shortcut" data-shortcut="${html(r.id)}" ${!this.screen&&r.id===this.roomId?'aria-current="page"':''}>${html(r.name)}</button>`).join('')}${this.button('rooms',icon('rooms')+' Rooms',`class="pill" ${this.screen==='rooms'?'aria-current="page"':''}`)}${this.button('cctv',icon('camera')+' CCTV',`class="pill" ${this.screen==='cctv'?'aria-current="page"':''}`)}${this.prefs.christmas_time?this.button('christmas',icon('star')+' Christmas','class="pill christmas-shortcut" aria-haspopup="dialog"'):''}${this.config.guest_wifi?this.button('wifi',icon('wifi'),'class="pill guest-wifi-button" aria-label="Guest Wi-Fi"'):''}${this.button('settings','<span aria-hidden="true">⚙</span>','class="pill" aria-label="Screen settings"')}</nav></header>
+    this.shadowRoot.innerHTML=`<style>${liveStyle}</style><article ${this.bellCamera?"inert":""} class="panel workshop ${!this.screen?(room?.layout==='garden'?'garden-theme':room?.layout==='hall'?'hall-theme':room?.layout==='garage'?'garage-theme':'room-theme'):'room-theme'}"><header class="top"><div class="brand"><h1 class="room-title">${html(title)}</h1></div><nav aria-label="Dashboard">${shortcuts.map(r=>`<button class="pill room-shortcut" data-shortcut="${html(r.id)}" ${!this.screen&&r.id===this.roomId?'aria-current="page"':''}>${html(r.name)}</button>`).join('')}${this.button('rooms',icon('rooms')+' Rooms',`class="pill" ${this.screen==='rooms'?'aria-current="page"':''}`)}${this.button('cctv',icon('camera')+' CCTV',`class="pill" ${this.screen==='cctv'?'aria-current="page"':''}`)}${this.christmasTime?this.christmasShortcut():''}${this.config.guest_wifi?this.button('wifi',icon('wifi'),'class="pill guest-wifi-button" aria-label="Guest Wi-Fi"'):''}${this.button('settings','<span aria-hidden="true">⚙</span>','class="pill" aria-label="Screen settings"')}</nav></header>
     ${!this.screen&&room?`<div class="design-readings">${this.readings(room)}</div>`:''}${this.error?`<div class="live-error" role="alert">${html(this.error)} ${this.button('dismiss','Dismiss')}</div>`:''}<main class="content">${content}</main><aside class="zone-players" aria-label="Now playing">${this.playbackBar(this.screen?null:room)}</aside><footer class="footer"><span role="status">${html(this.message || '')}</span></footer>${this.modal?this.modalHtml():''}</article>${this.bellCamera?this.doorbellHtml():''}`;
     this.shadowRoot.querySelector('.content').scrollTop=scroll;this.mountCameras();this.mountHeating();
+  },
+  christmasShortcut(){
+    return this.button('christmas',icon('star')+' Christmas','class="pill christmas-shortcut" aria-haspopup="dialog"');
   },
   christmasCard(){
     const bulbs=[[49,26],[43,37],[55,40],[37,49],[52,51],[61,53],[31,62],[43,64],[56,65],[67,65],[24,76],[36,78],[49,75],[60,80],[73,77]];
     return `<div class="christmas-trees">${['1','2'].map(tree=>{
-      const {on,enabled,text}=this.christmasTreeStatus(tree);
-      return `<button class="christmas-tree tree-${tree}" data-christmas-tree="${tree}" aria-label="Christmas Tree ${tree}" aria-pressed="${on}" ${enabled?'':'disabled'}>
+      const {on,enabled,text}=this.christmasTreeStatus(tree),name=html(this.christmasTreeName(tree));
+      return `<button class="christmas-tree tree-${tree}" data-christmas-tree="${tree}" aria-label="${name}" aria-pressed="${on}" ${enabled?'':'disabled'}>
         <span class="christmas-illustration" aria-hidden="true">
           <span class="christmas-star"></span><span class="christmas-trunk"></span><span class="christmas-branches"></span>
           ${bulbs.map(([x,y],i)=>`<i class="christmas-bulb" style="--x:${x}%;--y:${y}%;--bulb-size:${i%3===0?6:4}px"></i>`).join('')}
         </span>
-        <strong>Christmas Tree ${tree}</strong><small role="status">${html(text)}</small>
+        <strong>${name}</strong><small role="status">${html(text)}</small>
       </button>`;
     }).join('')}</div>`;
   },
