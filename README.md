@@ -33,6 +33,11 @@ christmas_trees:
   "2":
     name: Second tree
     entity: switch.example_second_tree
+christmas_outdoor_lights:
+  house:
+    entity: light.example_house_lights
+  garage:
+    entity: light.example_garage_lights
 rooms:
   - name: Example room
     groups:
@@ -53,7 +58,7 @@ Tap toggles individual lights, covers and locks. Light cards show their state th
 
 The optional `guest_wifi` setting accepts `ssid`, `security` (default `nopass`), `password` for secured Wi-Fi and `portal_password` for a separate captive portal. Credentials remain in private HA configuration and are visible to users who can access that dashboard.
 
-`christmas_trees` assigns a named switch to each Christmas tree across all screens. Set `christmas_time_entity` to a Home Assistant Toggle helper to make Christmas visibility a shared setting. Without a helper, each screen controls Christmas visibility locally.
+`christmas_trees` assigns a named switch to each Christmas tree across all screens. `christmas_outdoor_lights` adds optional house and garage controls. Each outdoor entry takes a light or switch `entity` and an optional `name`. All Off targets the active devices on the Christmas screen. Set `christmas_time_entity` to a Home Assistant Toggle helper to make Christmas visibility a shared setting. Without a helper, each screen controls Christmas visibility locally.
 
 ## Doorbell service test
 

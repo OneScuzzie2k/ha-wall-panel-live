@@ -64,7 +64,7 @@ class LiveWallPanel extends HTMLElement {
     this.rooms=roomModel(value,this.registry,this.config);
     const season=this.config.christmas_time_entity;
     if(season && previous?.states[season]?.state!==value.states[season]?.state)this.syncChristmasTime();
-    if(this.modal?.kind==='christmas')this.updateChristmasTrees();
+    if(this.modal?.kind==='christmas')this.updateChristmasDevices();
     // Camera cards must stay connected while video plays. HA may send hundreds
     // of unrelated entity updates; never remount the doorbell stream for those.
     if(this.bellCamera){
@@ -312,19 +312,41 @@ class LiveWallPanel extends HTMLElement {
     }).join('');
     return `<fieldset class="christmas-settings"><legend>Christmas</legend>${toggle}${plugs}</fieldset>`;
   }
-  christmasTreeStatus(tree){
-    const id=this.christmasPlug(tree),state=this.state(id)?.state;
-    return {id,on:state==='on',enabled:state==='on'||state==='off',
-      text:!id?'Assign a plug in Settings':state==='on'?'On':state==='off'?'Off':'Unavailable'};
+  christmasDevices(){
+    const trees=['1','2'].map(tree=>({key:`tree-${tree}`,tree,id:this.christmasPlug(tree),name:this.christmasTreeName(tree)}));
+    const outdoors=['house','garage'].flatMap(key=>{
+      const device=this.config.christmas_outdoor_lights?.[key];
+      return device?.entity?[{key,id:device.entity,name:device.name || (key==='house'?'Outside House Lights':'Outside Garage Lights')}]:[];
+    });
+    return [...trees,...outdoors].map(device=>{
+      const domain=device.id.split('.')[0],state=this.state(device.id)?.state;
+      const enabled=['switch','light'].includes(domain) && ['on','off'].includes(state);
+      return {...device,domain,enabled,on:enabled && state==='on',
+        text:!device.id?'Assign a plug in Settings':enabled?(state==='on'?'On':'Off'):'Unavailable'};
+    });
   }
-  updateChristmasTrees(){
-    for(const button of this.shadowRoot.querySelectorAll('[data-christmas-tree]')){
-      const {on,enabled,text}=this.christmasTreeStatus(button.dataset.christmasTree);
+  updateChristmasDevices(){
+    const devices=this.christmasDevices();
+    for(const button of this.shadowRoot.querySelectorAll('[data-christmas-device]')){
+      const device=devices.find(item=>item.key===button.dataset.christmasDevice);
+      if(!device)continue;
+      const {on,enabled,text}=device;
       if(button.getAttribute('aria-pressed')!==String(on))button.setAttribute('aria-pressed',String(on));
       button.disabled=!enabled;
       const status=button.querySelector('small');
       if(status.textContent!==text)status.textContent=text;
     }
+    const allOff=this.shadowRoot.querySelector('[data-action="christmas-off"]');
+    if(allOff)allOff.disabled=this.christmasPoweringOff || !devices.some(device=>device.on);
+  }
+  async christmasOff(){
+    if(this.christmasPoweringOff)return;
+    const ids=[...new Set(this.christmasDevices().filter(device=>device.on).map(device=>device.id))];
+    if(!ids.length)return;
+    this.christmasPoweringOff=true;
+    this.updateChristmasDevices();
+    try{await this.call('homeassistant','turn_off',ids);}
+    finally{this.christmasPoweringOff=false;this.updateChristmasDevices();}
   }
   syncChristmasTime(){
     const shortcut=this.shadowRoot.querySelector('[data-action="christmas"]');
@@ -399,9 +421,9 @@ class LiveWallPanel extends HTMLElement {
     const t=e.target.closest('button');if(!t)return;
     if(t.dataset.roomPower)return this.roomOff(this.rooms.find(r=>r.id===t.dataset.roomPower));
     if(t.dataset.zoneOff)return this.roomOff(this.rooms.find(r=>r.id===t.dataset.zoneOff));
-    if(t.dataset.christmasTree && this.christmasTime && this.modal?.kind==='christmas'){
-      const {id,on,enabled}=this.christmasTreeStatus(t.dataset.christmasTree);
-      if(enabled && id.startsWith('switch.'))return this.call('switch',on?'turn_off':'turn_on',id);
+    if(t.dataset.christmasDevice && this.christmasTime && this.modal?.kind==='christmas'){
+      const device=this.christmasDevices().find(item=>item.key===t.dataset.christmasDevice);
+      if(device?.enabled)return this.call(device.domain,device.on?'turn_off':'turn_on',device.id);
       return;
     }
     if(t.dataset.zoneRoom || t.dataset.room || t.dataset.shortcut){
@@ -425,6 +447,7 @@ class LiveWallPanel extends HTMLElement {
     if(['rooms','cctv'].includes(action)){this.screen=action;this.modal=null;this.rememberView();return this.render();}
     if(['settings','wifi','zones'].includes(action)){this.modal={kind:action};return this.render();}
     if(action==='christmas' && this.christmasTime){this.modal={kind:'christmas'};return this.render();}
+    if(action==='christmas-off' && this.christmasTime && this.modal?.kind==='christmas')return this.christmasOff();
     if(action==='close'){this.modal=this.modal.returnTo || null;return this.render();}
     if(action==='bell-close')return this.bell.close();
     if(action==='bell-ask-unlock' && this.bellCamera && this.state(this.config.doorbell_lock)?.state==='locked'){

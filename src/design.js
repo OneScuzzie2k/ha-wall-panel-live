@@ -140,29 +140,36 @@ const approvedDesign={
   christmasShortcut(){
     return this.button('christmas',icon('star')+' Christmas','class="pill christmas-shortcut" aria-haspopup="dialog"');
   },
-  christmasCard(){
-    const bulbs=[[49,26],[43,37],[55,40],[37,49],[52,51],[61,53],[31,62],[43,64],[56,65],[67,65],[24,76],[36,78],[49,75],[60,80],[73,77]];
-    return `<div class="christmas-trees">${['1','2'].map(tree=>{
-      const {on,enabled,text}=this.christmasTreeStatus(tree),name=html(this.christmasTreeName(tree));
-      return `<button class="christmas-tree tree-${tree}" data-christmas-tree="${tree}" aria-label="${name}" aria-pressed="${on}" ${enabled?'':'disabled'}>
-        <span class="christmas-illustration" aria-hidden="true">
-          <span class="christmas-star"></span><span class="christmas-trunk"></span><span class="christmas-branches"></span>
-          ${bulbs.map(([x,y],i)=>`<i class="christmas-bulb" style="--x:${x}%;--y:${y}%;--bulb-size:${i%3===0?6:4}px"></i>`).join('')}
+  christmasCard(devices){
+    const treeBulbs=[[49,26],[43,37],[55,40],[37,49],[52,51],[61,53],[31,62],[43,64],[56,65],[67,65],[24,76],[36,78],[49,75],[60,80],[73,77]];
+    const houseBulbs=[[15,47],[24,40],[33,33],[42,26],[50,19],[58,26],[67,33],[76,40],[85,47]];
+    const garageBulbs=[13,22,31,40,50,60,69,78,87].map(x=>[x,56]);
+    return `<div class="christmas-trees ${devices.length>2?'christmas-four':''}">${devices.map(({key,tree,enabled,on,name,text})=>{
+      const bulbs=tree?treeBulbs:key==='house'?houseBulbs:garageBulbs;
+      const artwork=tree?'<span class="christmas-star"></span><span class="christmas-trunk"></span><span class="christmas-branches"></span>'
+        :'<span class="christmas-facade"><i class="christmas-window"></i><i class="christmas-door"></i></span><span class="christmas-roof"></span><span class="christmas-snow"></span>';
+      return `<button class="christmas-tree ${key}" data-christmas-device="${key}" aria-label="${html(name)}" aria-pressed="${on}" ${enabled?'':'disabled'}>
+        <span class="christmas-illustration" aria-hidden="true">${artwork}
+          ${bulbs.map(([x,y],i)=>`<i class="christmas-bulb" style="--x:${x}%;--y:${y}%;--bulb-size:${tree&&i%3===0?6:4}px"></i>`).join('')}
         </span>
-        <strong>${name}</strong><small role="status">${html(text)}</small>
+        <strong>${html(name)}</strong><small role="status">${html(text)}</small>
       </button>`;
     }).join('')}</div>`;
   },
   modalHtml(){
-    const m=this.modal;let title='',body='',extra='';
+    const m=this.modal;let title='',body='',extra='',actions='';
     if(m.kind==='fixtures'){title=m.item.name;extra='lighting-sheet';body=`<div class="fixture-grid">${m.item.entities.map(id=>{const i=this.item(id),s=this.state(id);if(!i || !s)return '';return `<button class="fixture-tile icon-light-card ${s.state==='on'?'active':''}" data-item="${html(id)}" aria-label="${html(i.name)}: ${html(s.state)}" aria-pressed="${s.state==='on'}" ${unavailable(s)?'disabled':''}>${controlArtwork({type:'light'},s)}<span class="light-name">${html(this.lightName(i.name))}</span></button>`;}).join('')}</div>`;}
     else if(m.kind==='zones'){title='Sessions';const zones=this.poweredZones();body=`<div class="powered-zones">${zones.map(({room,item,state})=>`<div class="powered-zone"><button class="zone-summary" data-zone-room="${html(room.id)}">${this.mediaImage(state)?`<img class="session-art" src="${html(this.mediaImage(state))}" alt="">`:`<span class="session-art session-fallback">${icon(item.role==='video'?'av':'music')}</span>`}<span><strong>${html(room.name)}</strong><small>${html(state.attributes.media_title || state.attributes.source || item.name)}</small>${state.attributes.media_artist?`<small>${html(state.attributes.media_artist)}</small>`:''}</span><span class="zone-volume">${Number.isFinite(state.attributes.volume_level)?Math.round(state.attributes.volume_level*100)+'%':''}</span></button><button class="icon-button" data-zone-off="${html(room.id)}" aria-label="${html(room.name)} Off">${icon('power')}</button></div>`).join('') || '<p class="muted">All zones are off.</p>'}</div>`;}
     else if(m.kind==='entity'){const item=this.item(m.id);if(!item)return '';title=item.name;body=this.controlsHtml(item,this.itemState(item));extra=item.type==='light'?'lighting-sheet single-control-sheet':item.type==='climate'?'climate-sheet':item.type==='media_player'?'audio-sheet':'';}
     else if(m.kind==='camera'){title=label(this.state(m.id));body=`<div class="camera-expanded"><div class="camera-slot" data-camera="${html(m.id)}"></div></div>`;extra='camera-sheet';}
     else if(m.kind==='settings'){title='Screen settings';body=`<div class="settings-fields">${this.christmasSettings()}${this.settingsHtml()}</div>`;}
-    else if(m.kind==='christmas'){title='Christmas';extra='christmas-sheet';body=this.christmasCard();}
+    else if(m.kind==='christmas'){
+      const devices=this.christmasDevices();
+      title='Christmas';extra=`christmas-sheet ${devices.length>2?'christmas-wide':''}`;body=this.christmasCard(devices);
+      actions=this.button('christmas-off',icon('power')+' All Off',`class="pill christmas-off" ${this.christmasPoweringOff || !devices.some(device=>device.on)?'disabled':''}`);
+    }
     else if(m.kind==='wifi'){const w=this.config.guest_wifi;title='Guest Wi-Fi';const qr=qrcode(0,'M');qr.addData(`WIFI:T:${w.security || 'nopass'};S:${escapedWifi(w.ssid)};${w.password?`P:${escapedWifi(w.password)};`:''};`);qr.make();body=`<div class="guest-wifi"><div class="wifi-qr">${qr.createSvgTag({scalable:true,margin:4})}</div><div class="wifi-details"><p class="wifi-network">${html(w.ssid)}</p><p>Scan to join the guest network.</p>${w.portal_password?`<div class="portal-password"><span>Portal password</span><strong>${html(w.portal_password)}</strong></div><p class="wifi-instructions">After joining, open the Wi-Fi sign-in page and enter this password.</p>`:''}</div></div>`;}
-    return `<div class="layer"><section class="sheet ${extra}" role="dialog" aria-modal="true" aria-label="${html(title)}"><header><h2>${html(title)}</h2>${this.button('close',icon('close'),'class="icon-button" aria-label="Close controls"')}</header>${this.error?`<div class="live-error" role="alert">${html(this.error)} ${this.button('dismiss','Dismiss')}</div>`:''}${body}</section></div>`;
+    return `<div class="layer"><section class="sheet ${extra}" role="dialog" aria-modal="true" aria-label="${html(title)}"><header><h2>${html(title)}</h2>${actions}${this.button('close',icon('close'),'class="icon-button" aria-label="Close controls"')}</header>${this.error?`<div class="live-error" role="alert">${html(this.error)} ${this.button('dismiss','Dismiss')}</div>`:''}${body}</section></div>`;
   },
   controlsHtml(item,s){
     const a=s.attributes || {};

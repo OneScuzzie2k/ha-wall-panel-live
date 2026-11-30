@@ -143,3 +143,22 @@
 .christmas-tree.tree-2[aria-pressed=true] .christmas-bulb:nth-of-type(3n){background:#ffc7d2;box-shadow:0 0 9px 2px #f17f92af}
 @media(max-width:420px){.top nav .christmas-shortcut{gap:3px}.christmas-trees{gap:8px}}
 @media(prefers-reduced-motion:reduce){.christmas-tree{transition:none}}
+.sheet.christmas-wide{width:min(100%,940px)}
+.christmas-four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.christmas-four .christmas-illustration{width:min(100%,145px)}
+.christmas-sheet header{gap:10px}
+.christmas-sheet .christmas-off{margin-left:auto;min-height:44px;white-space:nowrap}
+.christmas-sheet .christmas-off svg{width:17px;height:17px}
+.christmas-sheet .christmas-off:disabled{opacity:.48;cursor:default}
+.christmas-facade{inset:44% 15% 13%;border-radius:3px 3px 5px 5px;background:linear-gradient(135deg,#64776e,#374d45);box-shadow:inset 0 0 0 1px #a9baaa37}
+.christmas-roof{inset:14% 10% 51%;clip-path:polygon(50% 0,100% 100%,91% 100%,50% 17%,9% 100%,0 100%);background:linear-gradient(#b5c5b5,#637a70)}
+.christmas-window{position:absolute;left:21%;top:26%;width:23%;height:29%;border:1px solid #a9baaa8c;border-radius:3px;background:linear-gradient(90deg,transparent 47%,#a9baaa90 47% 53%,transparent 53%),linear-gradient(transparent 47%,#a9baaa90 47% 53%,transparent 53%),#314640}
+.christmas-door{position:absolute;right:19%;bottom:0;width:24%;height:54%;border:1px solid #a9baaa89;border-radius:4px 4px 0 0;background:#2a3a36}
+.christmas-snow{inset:84% 8% 11%;border-radius:60% 40% 30% 50%;background:linear-gradient(90deg,transparent,#8fa99c91 20% 80%,transparent)}
+.garage .christmas-facade{inset:53% 12% 13%}
+.garage .christmas-roof{inset:33% 8% 44%;clip-path:polygon(23% 0,77% 0,100% 100%,0 100%);background:linear-gradient(#92a89c,#4c655a)}
+.garage .christmas-window{display:none}
+.garage .christmas-door{inset:auto 13% 0;width:auto;height:78%;background:repeating-linear-gradient(#344945 0 4px,#72897d 5px 6px)}
+.christmas-tree:is(.house,.garage)[aria-pressed=true] .christmas-bulb:nth-of-type(3n){background:#ffabb5;box-shadow:0 0 8px 2px #f37789ac}
+.christmas-tree:is(.house,.garage)[aria-pressed=true] .christmas-bulb:nth-of-type(3n+1){background:#b8f5c5;box-shadow:0 0 8px 2px #8be3a2a9}
+@media(max-width:760px){.christmas-four{grid-template-columns:repeat(2,minmax(0,1fr))}.christmas-four .christmas-illustration{width:min(100%,112px)}}
