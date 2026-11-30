@@ -22,7 +22,9 @@ profile: main
 start_room: Example room
 doorbell_entity: event.example_doorbell
 doorbell_camera: camera.example_doorbell
-doorbell_seconds: 30
+doorbell_seconds: 20
+# Optional: offer a confirmed unlock action inside the doorbell overlay.
+doorbell_lock: lock.example_front_door
 rooms:
   - name: Example room
     groups:
@@ -47,7 +49,7 @@ The optional `guest_wifi` setting accepts `ssid`, `security` (default `nopass`),
 
 There is deliberately no test button on the wall screen. Install the script from `examples/wall_panel_doorbell.yaml` as a HA package, or copy the script definition into the HA script editor. Call `script.wall_panel_test_doorbell` from Developer Tools > Actions.
 
-The script fires the HA event `wall_panel_doorbell`. All connected panels show their configured doorbell camera, then return after 30 seconds (configurable 5–120). A second event extends the timeout. Close dismisses the overlay immediately, preserving the selected room. Real doorbell entity changes call exactly the same takeover controller. Initial load, unavailable recovery and unchanged states do not trigger a ring. A physical-doorbell automation can also fire the same event.
+The script fires the HA event `wall_panel_doorbell`. All connected panels show their configured camera over the current screen for 20 seconds by default (configurable 5–120). A second event extends the timeout. Close dismisses the overlay immediately, preserving the selected room. When `doorbell_lock` is configured, an unlock request requires confirmation and any code required by Home Assistant. Real doorbell entity changes use the same overlay. A physical-doorbell automation can also fire the event.
 
 The panel must be open and connected. Waking a sleeping/locked tablet requires device-specific kiosk setup and cannot be provided by a browser card alone.
 

@@ -4,8 +4,17 @@ class LiveWallPanel extends HTMLElement {
   constructor() {
     super();this.attachShadow({mode:'open'});
     this.registry={areas:[],devices:[],entities:[]};this.rooms=[];this.cameras=new Map();this.modal=null;
-    this.bell=createDoorbellController({show:camera=>{this.bellCamera=camera;this.render();this.shadowRoot.querySelector('[data-action="bell-close"]')?.focus();},hide:()=>{this.bellCamera=null;this.render();}});
+    this.bell=createDoorbellController({show:camera=>this.showDoorbell(camera),hide:()=>this.hideDoorbell()});
     this.shadowRoot.addEventListener('click',e=>this.click(e));
+    this.shadowRoot.addEventListener('keydown',event=>{
+      if(!this.bellCamera)return;
+      if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();this.bell.close();return;}
+      if(event.key!=='Tab')return;
+      const controls=[...this.shadowRoot.querySelectorAll('.doorbell-dialog button:not(:disabled),.doorbell-dialog input')];
+      const first=controls[0],last=controls.at(-1),focused=this.shadowRoot.activeElement;
+      if(event.shiftKey && focused===first){event.preventDefault();last?.focus();}
+      if(!event.shiftKey && focused===last){event.preventDefault();first?.focus();}
+    });
     for(const event of ['pointerdown','keydown','wheel'])this.shadowRoot.addEventListener(event,()=>this.resetIdleTimer(),{passive:true});
     this.shadowRoot.addEventListener('change',e=>this.change(e));
     this.shadowRoot.addEventListener('pointerdown',e=>this.pointerDown(e));
@@ -45,7 +54,12 @@ class LiveWallPanel extends HTMLElement {
     this.rooms=roomModel(value,this.registry,this.config);
     // Camera cards must stay connected while video plays. HA may send hundreds
     // of unrelated entity updates; never remount the doorbell stream for those.
-    if(this.bellCamera || this.screen==='cctv' || this.modal?.kind==='camera')return;
+    if(this.bellCamera){
+      const lock=this.config.doorbell_lock;
+      if(lock && previous?.states[lock]?.state!==value.states[lock]?.state)this.updateDoorbellActions();
+      return;
+    }
+    if(this.screen==='cctv' || this.modal?.kind==='camera')return;
     const visible=this.screen==='rooms'?this.rooms:this.rooms.filter(r=>r.id===this.roomId || r.name===this.roomId);
     const ids=[...visible.flatMap(r=>[...r.controls,...r.sensors]),...this.rooms.flatMap(r=>r.controls.filter(id=>id.startsWith('media_player.'))),...Object.values(this.config.audio_routes || {}).map(r=>r.player),...Object.values(this.config.music_assistant_players || {}),...this.rooms.flatMap(r=>r.controls.map(id=>value.states[id]?.attributes.companion_entity_id).filter(Boolean)),...(this.modal?.kind==='entity'?this.item(this.modal.id)?.entities || []:[])];
     const displayAttributes=['brightness','rgb_color','rgbw_color','color_temp_kelvin','supported_color_modes','current_position','temperature','current_temperature','fan_mode','hvac_action','source','source_list','media_title','media_artist','media_album_name','entity_picture','media_image_url','media_image_url_local','companion_entity_id','group_members','selected_source_kind'];
@@ -109,7 +123,59 @@ class LiveWallPanel extends HTMLElement {
     finally{this.loading=false;this.render();}
   }
   save(){try{localStorage.setItem(this.key,JSON.stringify(this.prefs));}catch{this.error='This browser cannot save screen preferences.';}}
-  ring(){try{const camera=this.prefs.doorbell_camera || this.config.doorbell_camera;if(camera)this.wakeClock();this.bell.ring(camera,this.config.doorbell_seconds);}catch(e){this.error=e.message;this.render();}}
+  ring(){try{this.bell.ring(this.prefs.doorbell_camera || this.config.doorbell_camera,this.config.doorbell_seconds);}catch(e){this.error=e.message;this.render();}}
+  showDoorbell(camera){
+    if(this.bellCamera===camera && this.shadowRoot.querySelector('.live-doorbell'))return;
+    this.bellFocus=this.shadowRoot.activeElement;
+    this.bellCamera=camera;
+    this.bellConfirm=false;
+    this.bellMessage='';
+    if(this.idle){this.wakeClock();this.render();}
+    else{
+      this.shadowRoot.querySelector('.live-doorbell')?.remove();
+      this.shadowRoot.querySelector('.panel')?.setAttribute('inert','');
+      const overlay=document.createElement('template');
+      overlay.innerHTML=this.doorbellHtml();
+      this.shadowRoot.append(overlay.content);
+      this.mountCameras();
+    }
+    this.shadowRoot.querySelector('[data-action="bell-close"]')?.focus();
+  }
+  hideDoorbell(){
+    this.bellCamera=null;
+    this.shadowRoot.querySelector('.live-doorbell')?.remove();
+    this.shadowRoot.querySelector('.panel')?.removeAttribute('inert');
+    this.bellFocus?.focus();
+    this.bellFocus=null;
+    this.resetIdleTimer();
+  }
+  updateDoorbellActions(focus){
+    const actions=this.shadowRoot.querySelector('.doorbell-actions');
+    if(!actions)return;
+    actions.innerHTML=this.doorbellActionsHtml();
+    if(focus)actions.querySelector(focus)?.focus();
+  }
+  async unlockDoorbellDoor(){
+    const lock=this.config.doorbell_lock;
+    const state=this.state(lock);
+    if(!this.bellCamera || !this.bellConfirm || this.bellUnlocking || !lock?.startsWith('lock.') || state?.state!=='locked')return;
+    const overlay=this.shadowRoot.querySelector('.live-doorbell');
+    const code=overlay?.querySelector('[data-bell-code]');
+    if(code && !code.reportValidity())return;
+    const data=code?{code:code.value}:{};
+    this.bellUnlocking=true;
+    this.bellConfirm=false;
+    this.updateDoorbellActions();
+    try{
+      await this.hass.callService('lock','unlock',{entity_id:lock,...data});
+      if(overlay?.isConnected)this.bellMessage='Unlock requested';
+    }catch(e){
+      if(overlay?.isConnected)this.bellMessage=e.message || 'Could not unlock the door.';
+    }finally{
+      this.bellUnlocking=false;
+      this.updateDoorbellActions();
+    }
+  }
   async call(domain,service,ids,data={}) {
     if(ids)ids=Array.isArray(ids)?ids.map(id=>this.entity(id)):this.entity(ids);
     if(data.group_members)data={...data,group_members:data.group_members.map(id=>this.entity(id))};
@@ -250,6 +316,12 @@ class LiveWallPanel extends HTMLElement {
     if(['settings','wifi','zones'].includes(action)){this.modal={kind:action};return this.render();}
     if(action==='close'){this.modal=this.modal.returnTo || null;return this.render();}
     if(action==='bell-close')return this.bell.close();
+    if(action==='bell-ask-unlock' && this.bellCamera && this.state(this.config.doorbell_lock)?.state==='locked'){
+      this.bellConfirm=true;this.bellMessage='';
+      return this.updateDoorbellActions('[data-bell-code], [data-action="bell-unlock"]');
+    }
+    if(action==='bell-cancel-unlock'){this.bellConfirm=false;return this.updateDoorbellActions('[data-action="bell-ask-unlock"]');}
+    if(action==='bell-unlock')return this.unlockDoorbellDoor();
     if(action==='dismiss'){this.error=null;return this.render();}
     if(action==='room-off')return this.roomOff(this.rooms.find(r=>r.id===this.roomId));
     if(action==='morning-radio')return this.morningRadio();
@@ -359,7 +431,7 @@ class LiveWallPanel extends HTMLElement {
   }
   async mountCameras(){
     const surface=this.shadowRoot.querySelector('.live-doorbell') || this.shadowRoot.querySelector('.camera-sheet') || this.shadowRoot;
-    const slots=[...surface.querySelectorAll('[data-camera]')];
+    const slots=[...surface.querySelectorAll('[data-camera]')].filter(slot=>!slot.firstElementChild);
     if(!slots.length)return;
     const doorbell=this.prefs.doorbell_camera || this.config.doorbell_camera;
     const front=slots.find(slot=>slot.dataset.camera===doorbell && slot.dataset.cameraView!=='auto');
@@ -368,11 +440,12 @@ class LiveWallPanel extends HTMLElement {
       slots.unshift(front);
     }
     const grid=surface===this.shadowRoot && this.screen==='cctv';
-    this.cameras.clear();
+    for(const [slot] of this.cameras)if(!slot.isConnected)this.cameras.delete(slot);
     try{
       const helpers=await window.loadCardHelpers();
       for(const slot of slots){
         if(!slot.isConnected)break;
+        if(slot.firstElementChild)continue;
         const original=slot.dataset.camera;
         const preview=slot.hasAttribute('data-camera-preview') && this.config.camera_previews?.[original];
         const id=preview && !unavailable(this.state(preview))?preview:original;

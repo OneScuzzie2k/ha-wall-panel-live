@@ -7,7 +7,8 @@ test('backend test and real ring use the same takeover, repeat extends it, close
   const calls=[],timers=new Map();let sequence=0;
   const controller=createDoorbellController({show:camera=>calls.push(camera),hide:()=>calls.push('return'),schedule:(fn,ms)=>{timers.set(++sequence,{fn,ms});return sequence;},cancel:id=>timers.delete(id)});
   assert.equal(DOORBELL_EVENT,'wall_panel_doorbell');
-  controller.ring('camera.door',30);
+  controller.ring('camera.door');
+  assert.equal(timers.get(1).ms,20000);
   assert.deepEqual(calls,['camera.door']);
   controller.ring('camera.door',45);
   assert.equal(timers.size,1);

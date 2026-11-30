@@ -75,3 +75,17 @@
 .fixture-overview .fixture-bulb{pointer-events:auto;align-self:stretch;justify-content:center;min-width:0;min-height:54px;padding:2px 3px;border:1px solid transparent;border-radius:12px;background:none;touch-action:manipulation}
 .fixture-overview .fixture-bulb:hover:not(:disabled){background:#ffffff0c;border-color:#ffffff14}
 .fixture-overview .fixture-bulb:active:not(:disabled){background:#ffffff14}
+
+.live-doorbell{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:16px;background:#06100a65;backdrop-filter:none}
+.doorbell-dialog{width:min(660px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;overflow:auto;border-radius:20px;background:#1a2420;border:1px solid #a4b7a64a;box-shadow:0 20px 72px #0009}
+.live-doorbell .doorbell-dialog header{min-height:0;padding:12px 16px;flex:none}
+.live-doorbell .doorbell-dialog header button{width:44px;height:44px;justify-content:center;padding:0}
+.live-doorbell .doorbell-dialog h2{font-size:20px}
+.live-doorbell .doorbell-dialog .camera-slot{width:100%;max-height:calc(100dvh - 186px);flex:none;aspect-ratio:16/9;background:#101714}
+.live-doorbell .doorbell-dialog .camera-slot>*{width:100%;height:100%;max-height:100%}
+.doorbell-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:12px 16px}
+.doorbell-status{margin-right:auto;color:#c7d0c1;font-size:13px}
+.doorbell-actions label{display:flex;align-items:center;gap:6px;font-size:13px}
+.doorbell-actions input{width:7ch;min-height:44px;background:#121b16;border:1px solid #ffffff30;border-radius:8px;color:#fff;padding:4px}
+.doorbell-actions .pill{min-height:44px;display:inline-flex;align-items:center;gap:7px}
+.doorbell-actions .doorbell-unlock{background:#e7cc9a;color:#20271f}
