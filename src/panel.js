@@ -62,6 +62,7 @@ class LiveWallPanel extends HTMLElement {
     for(const card of this.cameras.values())card.hass=value;
     if(this.heatingCard?.isConnected)this.heatingCard.hass=value;
     this.rooms=roomModel(value,this.registry,this.config);
+    if(this.modal?.kind==='christmas')this.updateChristmasTrees();
     // Camera cards must stay connected while video plays. HA may send hundreds
     // of unrelated entity updates; never remount the doorbell stream for those.
     if(this.bellCamera){
@@ -286,6 +287,34 @@ class LiveWallPanel extends HTMLElement {
     return `<div class="live-scrim"><section class="live-dialog ${['rooms','cctv'].includes(kind)?'wide':''}" role="dialog" aria-modal="true" aria-label="${html(title)}"><header><h2>${html(title)}</h2>${this.button('close',icon('close'),'aria-label="Close"')}</header><div class="live-dialog-body">${body}</div></section></div>`;
   }
   select(name,options,current){return `<select data-setting="${name}">${options.map(o=>{const [value,text]=Array.isArray(o)?o:[o,o];return `<option value="${html(value)}" ${value===current?'selected':''}>${html(text)}</option>`;}).join('')}</select>`;}
+  christmasPlug(tree){return this.prefs.christmas_plugs?.[tree] || '';}
+  christmasSettings(){
+    const enabled=this.prefs.christmas_time===true;
+    const switches=Object.values(this.hass?.states || {}).filter(s=>entityType(s)==='switch')
+      .sort((a,b)=>label(a).localeCompare(label(b)));
+    const plugs=['1','2'].map(tree=>{
+      const current=this.christmasPlug(tree),other=this.christmasPlug(tree==='1'?'2':'1');
+      const choices=switches.filter(s=>s.entity_id!==other)
+        .map(s=>[s.entity_id,`${label(s)} · ${s.entity_id}`]);
+      if(current && !choices.some(([id])=>id===current))choices.push([current,`${current} · Unavailable`]);
+      return `<label>Christmas Tree ${tree}${this.select(`christmas_plug_${tree}`,[['','Choose a plug'],...choices],current)}</label>`;
+    }).join('');
+    return `<fieldset class="christmas-settings"><legend>Christmas</legend><label class="christmas-enable">Christmas time<input type="checkbox" role="switch" data-setting="christmas_time" ${enabled?'checked':''}></label>${enabled?plugs:''}</fieldset>`;
+  }
+  christmasTreeStatus(tree){
+    const id=this.christmasPlug(tree),state=this.state(id)?.state;
+    return {id,on:state==='on',enabled:state==='on'||state==='off',
+      text:!id?'Assign a plug in Settings':state==='on'?'On':state==='off'?'Off':'Unavailable'};
+  }
+  updateChristmasTrees(){
+    for(const button of this.shadowRoot.querySelectorAll('[data-christmas-tree]')){
+      const {on,enabled,text}=this.christmasTreeStatus(button.dataset.christmasTree);
+      if(button.getAttribute('aria-pressed')!==String(on))button.setAttribute('aria-pressed',String(on));
+      button.disabled=!enabled;
+      const status=button.querySelector('small');
+      if(status.textContent!==text)status.textContent=text;
+    }
+  }
   settingsHtml(){
     const choices=domain=>Object.values(this.hass.states).filter(s=>domain.includes(entityType(s))).map(s=>[s.entity_id,label(s)]);
     const inventory=this.rooms.map(r=>({id:r.id,name:r.name,controls:r.controls.map(id=>({id,name:label(this.state(id)),modes:this.state(id).attributes.supported_color_modes,...(id.startsWith('media_player.')?{platform:this.registry.entities.find(e=>e.entity_id===id)?.platform,sources:this.state(id).attributes.source_list,features:this.state(id).attributes.supported_features,group:this.state(id).attributes.group_members}:{})})),sensors:r.sensors}));
@@ -341,6 +370,11 @@ class LiveWallPanel extends HTMLElement {
     const t=e.target.closest('button');if(!t)return;
     if(t.dataset.roomPower)return this.roomOff(this.rooms.find(r=>r.id===t.dataset.roomPower));
     if(t.dataset.zoneOff)return this.roomOff(this.rooms.find(r=>r.id===t.dataset.zoneOff));
+    if(t.dataset.christmasTree && this.prefs.christmas_time && this.modal?.kind==='christmas'){
+      const {id,on,enabled}=this.christmasTreeStatus(t.dataset.christmasTree);
+      if(enabled && id.startsWith('switch.'))return this.call('switch',on?'turn_off':'turn_on',id);
+      return;
+    }
     if(t.dataset.zoneRoom || t.dataset.room || t.dataset.shortcut){
       this.roomId=t.dataset.zoneRoom || t.dataset.room || t.dataset.shortcut;this.screen=null;this.modal=null;
       this.rememberView();
@@ -361,6 +395,7 @@ class LiveWallPanel extends HTMLElement {
     if(action==='clock-wake'){this.wakeClock();return this.render();}
     if(['rooms','cctv'].includes(action)){this.screen=action;this.modal=null;this.rememberView();return this.render();}
     if(['settings','wifi','zones'].includes(action)){this.modal={kind:action};return this.render();}
+    if(action==='christmas' && this.prefs.christmas_time){this.modal={kind:'christmas'};return this.render();}
     if(action==='close'){this.modal=this.modal.returnTo || null;return this.render();}
     if(action==='bell-close')return this.bell.close();
     if(action==='bell-ask-unlock' && this.bellCamera && this.state(this.config.doorbell_lock)?.state==='locked'){
@@ -395,6 +430,17 @@ class LiveWallPanel extends HTMLElement {
   async change(e){
     const t=e.target;if(t.dataset.pref){this.prefs[t.dataset.pref]=t.value;return this.save();}
     const setting=t.dataset.setting;
+    if(setting==='christmas_time' || /^christmas_plug_[12]$/.test(setting)){
+      if(setting==='christmas_time')this.prefs.christmas_time=t.checked;
+      else {
+        const tree=setting.at(-1),other=this.christmasPlug(tree==='1'?'2':'1');
+        if(t.value && (!t.value.startsWith('switch.') || t.value===other))return;
+        (this.prefs.christmas_plugs ||= {})[tree]=t.value;
+      }
+      this.save();this.render();
+      this.shadowRoot.querySelector(`[data-setting="${setting}"]`)?.focus();
+      return;
+    }
     if(setting==='idle_minutes' || setting==='camera_grid_mode'){this.prefs[setting]=t.value;this.save();this.resetIdleTimer();return;}
     if(['start_room','doorbell_entity','doorbell_camera'].includes(setting)){this.prefs[setting]=t.value;this.save();return;}
     if(t.dataset.volume)return this.call('media_player','volume_set',t.dataset.volume,{volume_level:Number(t.value)/100});

@@ -97,3 +97,49 @@
 .zone-players .playback-thumbnail svg{display:block;width:21px;height:21px}
 .playback-thumbnail img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .playback-thumbnail img:is(:not([src]),[src=""]){display:none}
+
+.christmas-settings{margin:18px 0 24px;padding:10px 14px 14px;border:1px solid #ffffff25;border-radius:12px}
+.christmas-settings legend{padding:0 5px;color:#ead7a7;font-size:13px}
+.christmas-settings label{display:block;margin-top:12px;color:#c5cec3;font-size:13px}
+.christmas-settings .christmas-enable{display:flex;justify-content:space-between;align-items:center;margin:0;min-height:44px;font-size:15px;cursor:pointer}
+.settings-fields .christmas-enable input{width:24px;height:24px;margin:0;accent-color:#deb778;cursor:pointer}
+.top nav .christmas-shortcut{color:#f3daa3}
+.christmas-shortcut svg{width:17px;height:17px}
+.sheet.christmas-sheet{width:min(100%,650px);background:radial-gradient(ellipse at 50% 115%,#3a3823,transparent 63%),#19251f}
+.christmas-trees{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.christmas-tree{
+  display:grid;justify-items:center;align-content:center;gap:6px;min-width:0;
+  padding:clamp(12px,2.4vw,24px) 8px 18px;border:1px solid #89ac932f;border-radius:18px;
+  background:radial-gradient(ellipse at 50% 45%,#2841399c,#13231edf 74%);
+  color:#f2ecdc;text-align:center;touch-action:manipulation;
+  transition:background .2s,border-color .2s,box-shadow .2s;
+}
+.christmas-tree:disabled{opacity:1;cursor:default}
+.christmas-tree:not(:disabled):hover{border-color:#b4c2a777}
+.christmas-tree[aria-pressed=true]{
+  border-color:#e5b9717a;box-shadow:inset 0 0 36px #c7953321;
+  background:radial-gradient(ellipse at 50% 47%,#76713d70,#18312a 77%);
+}
+.christmas-tree strong{font-size:clamp(13px,2vw,19px);line-height:1.2}
+.christmas-tree small{color:#b9c6b6;min-height:2.6em;font-size:clamp(10px,1.4vw,13px)}
+.christmas-tree[aria-pressed=true] small{color:#f0d5a1}
+.christmas-illustration{position:relative;width:min(100%,170px);aspect-ratio:5/6;margin-bottom:4px}
+.christmas-illustration>span,.christmas-bulb{position:absolute}
+.christmas-trunk{inset:80% 44% 8%;border-radius:0 0 5px 5px;background:linear-gradient(90deg,#674339,#ac785b 55%,#50362d)}
+.christmas-branches{
+  inset:11% 6% 12%;
+  clip-path:polygon(50% 0,65% 28%,60% 29%,76% 50%,68% 49%,87% 73%,77% 72%,100% 96%,74% 100%,62% 95%,48% 100%,30% 95%,23% 99%,0 96%,23% 72%,13% 73%,32% 49%,24% 50%,40% 29%,35% 28%);
+  background:repeating-linear-gradient(156deg,transparent 0 8px,#bed9b90d 8px 9px,transparent 10px 17px),
+    linear-gradient(157deg,#5e8c72,#345f50 47%,#234337);
+}
+.tree-2 .christmas-branches{background:repeating-linear-gradient(162deg,transparent 0 9px,#bed9b917 9px 10px,transparent 11px 17px),linear-gradient(164deg,#658677,#415e52 49%,#2f4c41)}
+.christmas-star{inset:0 41% auto;aspect-ratio:1;z-index:1;filter:drop-shadow(0 2px 2px #0a1513)}
+.christmas-star::before{content:"";position:absolute;inset:0;background:#97835e;clip-path:polygon(50% 0,63% 34%,100% 38%,72% 63%,79% 100%,50% 81%,20% 100%,28% 63%,0 38%,37% 34%)}
+.christmas-bulb{left:var(--x);top:var(--y);width:var(--bulb-size);height:var(--bulb-size);border-radius:50%;background:#b6a782;opacity:.45;transform:translate(-50%,-50%)}
+.tree-2 .christmas-bulb:nth-of-type(3n){background:#c18492}
+.christmas-tree[aria-pressed=true] .christmas-star{filter:drop-shadow(0 0 8px #ffc76aaa)}
+.christmas-tree[aria-pressed=true] .christmas-star::before{background:#ffe2a1}
+.christmas-tree[aria-pressed=true] .christmas-bulb{opacity:1;background:#ffe4a1;box-shadow:0 0 9px 3px #efb75eae}
+.christmas-tree.tree-2[aria-pressed=true] .christmas-bulb:nth-of-type(3n){background:#ffc7d2;box-shadow:0 0 9px 2px #f17f92af}
+@media(max-width:420px){.top nav .christmas-shortcut{gap:3px}.christmas-trees{gap:8px}}
+@media(prefers-reduced-motion:reduce){.christmas-tree{transition:none}}
