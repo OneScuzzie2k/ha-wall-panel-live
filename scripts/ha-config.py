@@ -46,5 +46,6 @@ if resource:
     request('lovelace/resources/update', resource_id=resource['id'], url=resource_url, res_type='module')
 else:
     request('lovelace/resources/create', url=resource_url, res_type='module')
+request('fire_event', event_type='lovelace_updated', event_data={'url_path': 'wall-panel/resources'})
 ws.close()
 print('Wall Panel dashboard and resource updated. Previous configuration backed up locally.')

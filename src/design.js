@@ -93,11 +93,16 @@ const approvedDesign={
       const code=lock.attributes.code_format?'<label>Lock code <input type="password" data-bell-code autocomplete="off" required></label>':'';
       return `${message}${code}${this.button('bell-unlock','Confirm unlock','class="pill doorbell-unlock"')}${this.button('bell-cancel-unlock','Cancel','class="pill"')}`;
     }
-    const unlock=lock?.state==='locked'?this.button('bell-ask-unlock',icon('unlock')+(this.bellUnlocking?' Unlocking…':' Unlock door'),`class="pill doorbell-unlock" ${this.bellUnlocking?'disabled':''}`):'';
-    return `${message}${unlock}`;
+    return message;
+  },
+  doorbellUnlockHtml(){
+    const id=this.config.doorbell_lock;
+    if(!id?.startsWith('lock.'))return '';
+    const canUnlock=this.state(id)?.state==='locked' && !this.bellConfirm && !this.bellUnlocking;
+    return this.button('bell-ask-unlock',icon('unlock')+(this.bellUnlocking?' Unlocking…':' Unlock door'),`class="pill doorbell-unlock" ${canUnlock?'':'disabled'}`);
   },
   doorbellHtml(){
-    return `<div class="live-doorbell"><section class="doorbell-dialog" role="dialog" aria-modal="true" aria-label="Front door"><header><h2>Front door</h2>${this.button('bell-close',icon('close'),'class="icon-button" aria-label="Close doorbell"')}</header><div class="camera-slot" data-camera="${html(this.bellCamera)}"></div><div class="doorbell-actions">${this.doorbellActionsHtml()}</div></section></div>`;
+    return `<div class="live-doorbell"><section class="doorbell-dialog" role="dialog" aria-modal="true" aria-label="Front door"><header><h2>Front door</h2><div class="doorbell-header-actions"><span class="doorbell-unlock-control">${this.doorbellUnlockHtml()}</span>${this.button('bell-close',icon('close'),'class="icon-button" aria-label="Close doorbell"')}</div></header><div class="camera-slot" data-camera="${html(this.bellCamera)}"></div><div class="doorbell-actions">${this.doorbellActionsHtml()}</div></section></div>`;
   },
   roomPlayback(room){
     if(!room)return null;
@@ -109,7 +114,9 @@ const approvedDesign={
   poweredZones(){return this.rooms.map(r=>this.roomPlayback(r)).filter(Boolean);},
   playbackBar(room){
     const playback=this.roomPlayback(room),hasAV=room?.controls.some(id=>id.startsWith('media_player.'));
-    const info=playback?`<div class="now-playing">${icon(playback.item.role==='video'?'av':'music')}<button class="summary" data-item="${html(playback.item.id)}"><span><strong>${html(playback.state.attributes.media_title || playback.state.attributes.source || playback.item.name)}</strong><small>${html(room.name)}${playback.state.attributes.source?' · '+html(playback.state.attributes.source):''}${playback.state.state==='paused'?' · Paused':''}</small></span></button>${playback.item.role!=='video'?`<button class="icon-button" data-audio-command="play-pause" data-audio-id="${html(playback.item.id)}" aria-label="${playback.state.state==='playing'?'Pause':'Play'} ${html(room.name)}">${icon(playback.state.state==='playing'?'pause':'play')}</button>`:''}</div>`:'';
+    const image=playback && this.mediaImage(playback.state);
+    const artwork=playback?`<span class="playback-thumbnail" aria-hidden="true">${icon(playback.item.role==='video'?'av':'music')}${image?`<img src="${html(image)}" alt="">`:''}</span>`:'';
+    const info=playback?`<div class="now-playing"><button class="summary" data-item="${html(playback.item.id)}">${artwork}<span><strong>${html(playback.state.attributes.media_title || playback.state.attributes.source || playback.item.name)}</strong><small>${html(room.name)}${playback.state.attributes.source?' · '+html(playback.state.attributes.source):''}${playback.state.state==='paused'?' · Paused':''}</small></span></button>${playback.item.role!=='video'?`<button class="icon-button" data-audio-command="play-pause" data-audio-id="${html(playback.item.id)}" aria-label="${playback.state.state==='playing'?'Pause':'Play'} ${html(room.name)}">${icon(playback.state.state==='playing'?'pause':'play')}</button>`:''}</div>`:'';
     return `${info}<div class="zone-tools">${this.button('zones',icon('zones'),`class="icon-button zones-button ${this.poweredZones().length?'zones-active':''}" aria-label="Sessions"`)}${hasAV?`<button class="icon-button room-power" data-room-power="${html(room.id)}" aria-label="${html(room.name)} Off. Hold for active zones">${icon('power')}</button>`:''}</div>`;
   },
   render(){
@@ -119,7 +126,8 @@ const approvedDesign={
       this.updateClock();
       return;
     }
-    const room=this.rooms.find(r=>r.id===this.roomId || r.name===this.roomId) || this.rooms[0];if(room)this.roomId=room.id;
+    const room=this.rooms.find(r=>r.id===this.roomId || r.name===this.roomId) || this.rooms[0];
+    if(room && this.loaded)this.roomId=room.id;
     const scroll=this.shadowRoot.querySelector('.content')?.scrollTop || 0;
     const shortcuts=this.prefs.shortcuts.map(id=>this.rooms.find(r=>r.id===id || r.name===id)).filter(Boolean);
     const title=this.screen==='rooms'?'Rooms':this.screen==='cctv'?'CCTV':room?.name || 'Rooms';

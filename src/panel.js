@@ -32,6 +32,16 @@ class LiveWallPanel extends HTMLElement {
     this.prefs=loadPreferences(localStorage,this.key);
     this.prefs.id ||= globalThis.crypto?.randomUUID?.() || `screen-${Date.now()}`;
     this.prefs.shortcuts ??= [...(config.shortcuts || [])];this.prefs.climate ||= {};this.roomId=this.prefs.start_room || config.start_room;
+    try{
+      const saved=sessionStorage.getItem(this.refreshViewKey());
+      if(saved){
+        const view=JSON.parse(saved);
+        if(view.startRoom===this.roomId){
+          this.roomId=view.room || this.roomId;
+          this.screen=['rooms','cctv'].includes(view.screen)?view.screen:null;
+        }
+      }
+    }catch{/* Refresh still works without session storage. */}
     this.prefs.climate_targets ||= {};
     if(!this.prefs.design_version){if(!this.prefs.shortcuts.length)this.prefs.shortcuts=[...(config.shortcuts || [])];this.prefs.design_version=1;}
     this.save();this.render();this.resetIdleTimer();
@@ -73,7 +83,7 @@ class LiveWallPanel extends HTMLElement {
   }
   get hass(){return this._hass;}
   connectedCallback(){if(this._hass)this.subscribe();this.resetIdleTimer();}
-  disconnectedCallback(){this.unsubscribe?.();this.unsubscribe=null;this.subscription=null;clearTimeout(this.holdTimer);clearTimeout(this.idleTimer);clearInterval(this.clockTimer);this.idle=false;this.bell.dispose();}
+  disconnectedCallback(){this.unsubscribe?.();this.unsubscribe=null;this.subscription=null;this.stopDashboardUpdates?.();this.stopDashboardUpdates=null;this.dashboardSubscription=null;clearTimeout(this.refreshTimer);this.refreshTimer=null;clearTimeout(this.holdTimer);clearTimeout(this.idleTimer);clearInterval(this.clockTimer);this.idle=false;this.bell.dispose();}
   resetIdleTimer(){
     clearTimeout(this.idleTimer);
     const minutes=Number(this.prefs?.idle_minutes ?? 5);
@@ -108,11 +118,44 @@ class LiveWallPanel extends HTMLElement {
     this.resetIdleTimer();
   }
   async subscribe(){
+    this.subscribeDashboardUpdates();
     if(this.subscription || this.unsubscribe || !this.isConnected || !this.hass?.connection)return;
     this.subscription=this.hass.connection.subscribeEvents(()=>this.ring(),DOORBELL_EVENT);
     try{const unsubscribe=await this.subscription;if(!this.isConnected)unsubscribe();else this.unsubscribe=unsubscribe;}
     catch(e){this.error=`Doorbell event connection: ${e.message}`;}
     finally{this.subscription=null;}
+  }
+  refreshViewKey(){return `${this.key}:refresh-view:${location.pathname}`;}
+  rememberView(){
+    try{
+      const startRoom=this.prefs.start_room || this.config.start_room;
+      sessionStorage.setItem(this.refreshViewKey(),JSON.stringify({startRoom,room:this.roomId,screen:this.screen}));
+    }catch{/* Fall back to the configured start room. */}
+  }
+  async subscribeDashboardUpdates(){
+    const connection=this.hass?.connection;
+    if(this.dashboardSubscription || this.stopDashboardUpdates || !this.isConnected || !connection)return;
+    const subscription=connection.subscribeEvents(event=>{
+      const path=location.pathname.split('/')[1];
+      const updated=event.data?.url_path;
+      if(updated===path || updated===`${path}/resources` || updated===null && path==='lovelace')this.scheduleDashboardRefresh();
+    },'lovelace_updated');
+    this.dashboardSubscription=subscription;
+    try{
+      const stop=await subscription;
+      if(this.isConnected && this.dashboardSubscription===subscription)this.stopDashboardUpdates=stop;
+      else stop();
+    }catch{/* The panel still works where this event is unavailable. */}
+  }
+  scheduleDashboardRefresh(){
+    const query=new URLSearchParams(location.search);
+    if(this.refreshTimer || query.has('edit') || query.has('disable_km'))return;
+    this.refreshTimer=setTimeout(()=>{
+      this.refreshTimer=null;
+      if(!this.isConnected)return;
+      if(this.bellCamera || this.bellUnlocking || this.modal || this.holding){this.scheduleDashboardRefresh();return;}
+      location.reload();
+    },1200);
   }
   async discover(){
     this.loading=true;
@@ -150,10 +193,11 @@ class LiveWallPanel extends HTMLElement {
     this.resetIdleTimer();
   }
   updateDoorbellActions(focus){
-    const actions=this.shadowRoot.querySelector('.doorbell-actions');
-    if(!actions)return;
-    actions.innerHTML=this.doorbellActionsHtml();
-    if(focus)actions.querySelector(focus)?.focus();
+    const dialog=this.shadowRoot.querySelector('.doorbell-dialog');
+    if(!dialog)return;
+    dialog.querySelector('.doorbell-unlock-control').innerHTML=this.doorbellUnlockHtml();
+    dialog.querySelector('.doorbell-actions').innerHTML=this.doorbellActionsHtml();
+    if(focus)dialog.querySelector(focus)?.focus();
   }
   async unlockDoorbellDoor(){
     const lock=this.config.doorbell_lock;
@@ -297,8 +341,11 @@ class LiveWallPanel extends HTMLElement {
     const t=e.target.closest('button');if(!t)return;
     if(t.dataset.roomPower)return this.roomOff(this.rooms.find(r=>r.id===t.dataset.roomPower));
     if(t.dataset.zoneOff)return this.roomOff(this.rooms.find(r=>r.id===t.dataset.zoneOff));
-    if(t.dataset.zoneRoom){this.roomId=t.dataset.zoneRoom;this.screen=null;this.modal=null;return this.render();}
-    if(t.dataset.room || t.dataset.shortcut){this.roomId=t.dataset.room || t.dataset.shortcut;this.screen=null;this.modal=null;return this.render();}
+    if(t.dataset.zoneRoom || t.dataset.room || t.dataset.shortcut){
+      this.roomId=t.dataset.zoneRoom || t.dataset.room || t.dataset.shortcut;this.screen=null;this.modal=null;
+      this.rememberView();
+      return this.render();
+    }
     if(t.dataset.cameraOpen){this.modal={kind:'camera',id:t.dataset.cameraOpen};return this.render();}
     if(t.dataset.audioOpen){const i=this.item(t.dataset.audioOpen);if(i)return this.openItem(i);}
     if(t.dataset.audioBrowse){const i=this.item(t.dataset.audioBrowse);if(this.modal?.id!==i.id)this.openItem(i);this.modal.searchPlayer=null;return this.loadFavourites(i.id);}
@@ -312,7 +359,7 @@ class LiveWallPanel extends HTMLElement {
     const action=t.dataset.action;
     if(action==='clock-preview')return this.showClock();
     if(action==='clock-wake'){this.wakeClock();return this.render();}
-    if(['rooms','cctv'].includes(action)){this.screen=action;this.modal=null;return this.render();}
+    if(['rooms','cctv'].includes(action)){this.screen=action;this.modal=null;this.rememberView();return this.render();}
     if(['settings','wifi','zones'].includes(action)){this.modal={kind:action};return this.render();}
     if(action==='close'){this.modal=this.modal.returnTo || null;return this.render();}
     if(action==='bell-close')return this.bell.close();

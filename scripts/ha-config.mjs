@@ -25,5 +25,6 @@ try{
   const resources=await request('lovelace/resources');
   const current=resources.find(r=>r.url.split('?')[0]===url.split('?')[0]);
   await request('lovelace/resources/'+(current?'update':'create'),{...(current?{resource_id:current.id}:{}),url,res_type:'module'});
+  await request('fire_event',{event_type:'lovelace_updated',event_data:{url_path:'wall-panel/resources'}});
   console.log('Updated Wall Panel dashboard and resource. Previous dashboard backed up privately.');
 }finally{clearTimeout(timeout);socket.close();}
